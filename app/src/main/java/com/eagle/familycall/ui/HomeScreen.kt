@@ -1,3 +1,4 @@
+
 package com.eagle.familycall.ui
 
 import androidx.compose.foundation.background
@@ -16,7 +17,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun HomeScreen(
     userName: String,
-    onFamilyMembers: () -> Unit,
+    onFindFamily: () -> Unit,
     onSignOut: () -> Unit
 ) {
     Box(
@@ -51,11 +52,11 @@ fun HomeScreen(
             Spacer(Modifier.height(30.dp))
 
             Button(
-                onClick = onFamilyMembers,
+                onClick = onFindFamily,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Text("Family Members")
+                Text("Find Family")
             }
 
             Spacer(Modifier.height(20.dp))
