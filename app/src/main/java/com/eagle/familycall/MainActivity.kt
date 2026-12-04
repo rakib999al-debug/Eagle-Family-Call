@@ -3,90 +3,66 @@ package com.eagle.familycall
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import com.eagle.familycall.data.AuthRepository
+import com.eagle.familycall.ui.AuthScreen
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
-            EagleFamilyCallApp()
-        }
-    }
-}
+            MaterialTheme {
+                var message by remember { mutableStateOf<String?>(null) }
+                val scope = rememberCoroutineScope()
 
-@Composable
-fun EagleFamilyCallApp() {
-    MaterialTheme {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF101D35),
-                            Color(0xFF050914)
-                        )
+                AuthScreen(
+                    onLogin = { email, password ->
+                        scope.launch {
+                            val result = AuthRepository.login(email, password)
+                            message = if (result.isSuccess) {
+                                if (result.getOrNull() == "approved") {
+                                    "Welcome! Your account is approved."
+                                } else {
+                                    "Your registration is pending family approval."
+                                }
+                            } else {
+                                result.exceptionOrNull()?.message
+                                    ?: "Login failed."
+                            }
+                        }
+                    },
+                    onRegister = { name, email, password, country ->
+                        scope.launch {
+                            val result = AuthRepository.register(
+                                name, email, password, country
+                            )
+                            message = if (result.isSuccess) {
+                                "Registration successful! Please wait for family approval."
+                            } else {
+                                result.exceptionOrNull()?.message
+                                    ?: "Registration failed."
+                            }
+                        }
+                    }
+                )
+
+                message?.let { text ->
+                    AlertDialog(
+                        onDismissRequest = { message = null },
+                        title = { Text("Eagle Family Call") },
+                        text = { Text(text) },
+                        confirmButton = {
+                            TextButton(onClick = { message = null }) {
+                                Text("OK")
+                            }
+                        }
                     )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(28.dp)
-            ) {
-                Text(
-                    text = "🦅",
-                    fontSize = 76.sp
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Eagle Family Call",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "Your Family, Always Connected",
-                    fontSize = 15.sp,
-                    color = Color.LightGray
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                Button(
-                    onClick = {},
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text("Get Started", fontSize = 17.sp)
                 }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Text(
-                    text = "Private • Secure • Ad-Free",
-                    color = Color.Gray,
-                    fontSize = 13.sp
-                )
             }
         }
     }
