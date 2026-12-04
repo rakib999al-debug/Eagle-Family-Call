@@ -16,6 +16,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -30,6 +32,8 @@ fun HomeScreen(
     onAdminDashboard: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val clipboardManager = LocalClipboardManager.current
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -37,7 +41,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Eagle Family Call",
+            text = "🦅 Eagle Family Call",
             style = MaterialTheme.typography.headlineMedium
         )
 
@@ -71,11 +75,14 @@ fun HomeScreen(
 
                 OutlinedButton(
                     onClick = {
-                        val clipboard = androidx.compose.ui.platform.LocalClipboardManager
+                        clipboardManager.setText(
+                            AnnotatedString(eagleId)
+                        )
                     },
-                    enabled = false
+                    enabled = eagleId.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Eagle ID")
+                    Text("Copy Eagle ID")
                 }
             }
         }
@@ -98,7 +105,7 @@ fun HomeScreen(
             onClick = onContactRequests,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Contact Requests")
+            Text("Incoming Requests")
         }
 
         Button(
