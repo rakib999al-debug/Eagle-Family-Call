@@ -29,7 +29,14 @@ class MainActivity : ComponentActivity() {
                 var isHome by remember { mutableStateOf(false) }
                 var showSearch by remember { mutableStateOf(false) }
                 var showRequests by remember { mutableStateOf(false) }
-                var userName by remember { mutableStateOf("Family Member") }
+
+                var userName by remember {
+                    mutableStateOf("Family Member")
+                }
+
+                var eagleId by remember {
+                    mutableStateOf("")
+                }
 
                 val scope = rememberCoroutineScope()
 
@@ -74,6 +81,7 @@ class MainActivity : ComponentActivity() {
                     isHome -> {
                         HomeScreen(
                             userName = userName,
+                            eagleId = eagleId,
                             onFindFamily = {
                                 showSearch = true
                             },
@@ -85,6 +93,8 @@ class MainActivity : ComponentActivity() {
                                 showSearch = false
                                 showRequests = false
                                 isHome = false
+                                eagleId = ""
+                                userName = "Family Member"
                             }
                         )
                     }
@@ -99,36 +109,49 @@ class MainActivity : ComponentActivity() {
                                     if (result.isSuccess) {
                                         if (result.getOrNull() == "approved") {
                                             try {
-                                                val uid = AuthRepository.currentUserId
-                                                    ?: throw Exception("User session not found")
+                                                val uid =
+                                                    AuthRepository.currentUserId
+                                                        ?: throw Exception(
+                                                            "User session not found"
+                                                        )
 
-                                                val snapshot = FirebaseDatabase
-                                                    .getInstance().reference
-                                                    .child("users")
-                                                    .child(uid)
-                                                    .child("name")
-                                                    .get().await()
+                                                val snapshot =
+                                                    FirebaseDatabase.getInstance()
+                                                        .reference
+                                                        .child("users")
+                                                        .child(uid)
+                                                        .child("name")
+                                                        .get()
+                                                        .await()
 
-                                                userName = snapshot.getValue(
-                                                    String::class.java
-                                                ) ?: "Family Member"
+                                                val loadedName =
+                                                    snapshot.getValue(String::class.java)
+                                                        ?: "Family Member"
 
                                                 val eagleResult =
                                                     EagleIdRepository.ensureEagleId()
 
-                                                isHome = true
+                                                if (eagleResult.isSuccess) {
+                                                    userName = loadedName
+                                                    eagleId =
+                                                        eagleResult.getOrNull()
+                                                            ?: throw Exception(
+                                                                "Eagle ID is empty"
+                                                            )
 
-                                                message = if (eagleResult.isSuccess) {
-                                                    "Your Eagle ID: ${eagleResult.getOrNull()}"
+                                                    isHome = true
                                                 } else {
-                                                    "Login successful, but Eagle ID creation failed: ${
-                                                        eagleResult.exceptionOrNull()?.message
-                                                            ?: "Unknown error"
-                                                    }"
+                                                    throw Exception(
+                                                        eagleResult.exceptionOrNull()
+                                                            ?.message
+                                                            ?: "Eagle ID could not be loaded"
+                                                    )
                                                 }
 
                                             } catch (e: Exception) {
                                                 AuthRepository.signOut()
+                                                eagleId = ""
+                                                isHome = false
                                                 message = e.message
                                                     ?: "Profile loading failed"
                                             }
@@ -138,8 +161,9 @@ class MainActivity : ComponentActivity() {
                                                 "Your registration is pending approval."
                                         }
                                     } else {
-                                        message = result.exceptionOrNull()?.message
-                                            ?: "Login failed."
+                                        message =
+                                            result.exceptionOrNull()?.message
+                                                ?: "Login failed."
                                     }
                                 }
                             },
@@ -147,7 +171,10 @@ class MainActivity : ComponentActivity() {
                             onRegister = { name, email, password, country ->
                                 scope.launch {
                                     val result = AuthRepository.register(
-                                        name, email, password, country
+                                        name,
+                                        email,
+                                        password,
+                                        country
                                     )
 
                                     if (result.isSuccess) {
@@ -155,8 +182,9 @@ class MainActivity : ComponentActivity() {
                                         message =
                                             "Registration successful! Wait for family approval."
                                     } else {
-                                        message = result.exceptionOrNull()?.message
-                                            ?: "Registration failed."
+                                        message =
+                                            result.exceptionOrNull()?.message
+                                                ?: "Registration failed."
                                     }
                                 }
                             }
