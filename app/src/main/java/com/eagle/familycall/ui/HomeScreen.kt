@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 fun HomeScreen(
     userName: String,
     onFindFamily: () -> Unit,
+    onContactRequests: () -> Unit,
     onSignOut: () -> Unit
 ) {
     Box(
@@ -57,6 +58,16 @@ fun HomeScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Text("Find Family")
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = onContactRequests,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("Contact Requests", color = Color.White)
             }
 
             Spacer(Modifier.height(20.dp))
