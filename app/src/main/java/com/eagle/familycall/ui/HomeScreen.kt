@@ -4,23 +4,30 @@ package com.eagle.familycall.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
 fun HomeScreen(
     userName: String,
+    eagleId: String,
     onFindFamily: () -> Unit,
     onContactRequests: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val clipboardManager = LocalClipboardManager.current
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -33,7 +40,9 @@ fun HomeScreen(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(24.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
         ) {
             Text("🦅", fontSize = 76.sp)
 
@@ -48,9 +57,63 @@ fun HomeScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            Text("Welcome, $userName", color = Color.LightGray)
+            Text(
+                "Welcome, $userName",
+                color = Color.LightGray
+            )
 
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(24.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color.White.copy(alpha = 0.10f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "YOUR EAGLE ID",
+                        color = Color.LightGray,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        text = eagleId.ifBlank { "Loading..." },
+                        color = Color.White,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            if (eagleId.isNotBlank()) {
+                                clipboardManager.setText(
+                                    AnnotatedString(eagleId)
+                                )
+                            }
+                        },
+                        enabled = eagleId.isNotBlank()
+                    ) {
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = null
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Copy Eagle ID")
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(26.dp))
 
             Button(
                 onClick = onFindFamily,
@@ -67,7 +130,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Text("Contact Requests", color = Color.White)
+                Text("Contact Requests")
             }
 
             Spacer(Modifier.height(20.dp))
@@ -78,7 +141,7 @@ fun HomeScreen(
                 fontSize = 13.sp
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
 
             TextButton(onClick = onSignOut) {
                 Text("Sign Out", color = Color.White)
