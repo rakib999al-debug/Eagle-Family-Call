@@ -26,7 +26,6 @@ object CallRepository {
             require(callerId != calleeId) {
                 "You cannot call yourself"
             }
-
             require(callType == "audio" || callType == "video") {
                 "Invalid call type"
             }
@@ -47,7 +46,6 @@ object CallRepository {
             )
 
             callRef.setValue(call).await()
-
             Result.success(callId)
         } catch (e: Exception) {
             Result.failure(e)
@@ -70,7 +68,9 @@ object CallRepository {
         sdp: String
     ): Result<Unit> {
         return try {
-            require(sdp.isNotBlank()) { "SDP cannot be empty" }
+            require(sdp.isNotBlank()) {
+                "SDP cannot be empty"
+            }
 
             calls.child(callId)
                 .child(field)
@@ -90,11 +90,11 @@ object CallRepository {
     ): Result<Unit> {
         return try {
             val uid = currentUid()
+            val snapshot = calls.child(callId).get().await()
 
-            val callSnapshot = calls.child(callId).get().await()
-            val callerId = callSnapshot.child("callerId")
+            val callerId = snapshot.child("callerId")
                 .getValue(String::class.java)
-            val calleeId = callSnapshot.child("calleeId")
+            val calleeId = snapshot.child("calleeId")
                 .getValue(String::class.java)
 
             val correctRole =
@@ -124,7 +124,6 @@ object CallRepository {
             }
 
             candidateRef.setValue(values).await()
-
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -183,7 +182,7 @@ object CallRepository {
         isCaller: Boolean,
         onCandidate: (IceCandidateModel) -> Unit,
         onError: (String) -> Unit
-    ): ValueEventListener {
+    ): ChildEventListener {
         val node = if (isCaller) {
             "calleeCandidates"
         } else {
@@ -205,7 +204,8 @@ object CallRepository {
             ) = Unit
 
             override fun onChildRemoved(
-                snapshot: DataSnapshot
+                snapshot: DataSnapshot,
+                previousChildName: String?
             ) = Unit
 
             override fun onChildMoved(
