@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun HomeScreen(
     userName: String,
+    onFamilyMembers: () -> Unit,
     onSignOut: () -> Unit
 ) {
     Box(
@@ -45,37 +46,25 @@ fun HomeScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            Text(
-                "Welcome, $userName",
-                color = Color.LightGray,
-                fontSize = 18.sp
-            )
-
-            Spacer(Modifier.height(30.dp))
-
-            Text(
-                "Your family connection starts here.",
-                color = Color.LightGray
-            )
+            Text("Welcome, $userName", color = Color.LightGray)
 
             Spacer(Modifier.height(30.dp))
 
             Button(
-                onClick = {},
+                onClick = onFamilyMembers,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Text("Voice Call")
+                Text("Family Members")
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(20.dp))
 
-            OutlinedButton(
-                onClick = {},
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Video Call")
-            }
+            Text(
+                "Private • Secure • Ad-Free",
+                color = Color.Gray,
+                fontSize = 13.sp
+            )
 
             Spacer(Modifier.height(24.dp))
 
