@@ -5,11 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import com.eagle.familycall.data.AuthRepository
 import com.eagle.familycall.ui.AuthScreen
 import com.eagle.familycall.ui.HomeScreen
+import com.eagle.familycall.ui.FamilyMembersScreen
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -22,65 +22,85 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 var message by remember { mutableStateOf<String?>(null) }
                 var isHome by remember { mutableStateOf(false) }
+                var showMembers by remember { mutableStateOf(false) }
                 var userName by remember { mutableStateOf("Family Member") }
+
                 val scope = rememberCoroutineScope()
 
-                if (isHome) {
-                    HomeScreen(
-                        userName = userName,
-                        onSignOut = {
-                            AuthRepository.signOut()
-                            isHome = false
-                        }
-                    )
-                } else {
-                    AuthScreen(
-                        onLogin = { email, password ->
-                            scope.launch {
-                                val result = AuthRepository.login(email, password)
+                when {
+                    showMembers -> {
+                        FamilyMembersScreen(
+                            onBack = { showMembers = false },
+                            onAudioCall = {
+                                message = "Voice calling will be enabled in the next stage."
+                            },
+                            onVideoCall = {
+                                message = "Video calling will be enabled in the next stage."
+                            }
+                        )
+                    }
 
-                                if (result.isSuccess) {
-                                    if (result.getOrNull() == "approved") {
-                                        try {
-                                            val uid = AuthRepository.currentUserId
-                                            val snapshot = FirebaseDatabase
-                                                .getInstance().reference
-                                                .child("users")
-                                                .child(uid!!)
-                                                .child("name")
-                                                .get().await()
+                    isHome -> {
+                        HomeScreen(
+                            userName = userName,
+                            onFamilyMembers = { showMembers = true },
+                            onSignOut = {
+                                AuthRepository.signOut()
+                                isHome = false
+                            }
+                        )
+                    }
 
-                                            userName = snapshot.getValue(String::class.java)
-                                                ?: "Family Member"
-                                            isHome = true
-                                        } catch (e: Exception) {
-                                            message = e.message ?: "Could not load profile"
+                    else -> {
+                        AuthScreen(
+                            onLogin = { email, password ->
+                                scope.launch {
+                                    val result = AuthRepository.login(email, password)
+
+                                    if (result.isSuccess) {
+                                        if (result.getOrNull() == "approved") {
+                                            try {
+                                                val uid = AuthRepository.currentUserId!!
+                                                val snapshot = FirebaseDatabase
+                                                    .getInstance().reference
+                                                    .child("users")
+                                                    .child(uid)
+                                                    .child("name")
+                                                    .get().await()
+
+                                                userName = snapshot.getValue(String::class.java)
+                                                    ?: "Family Member"
+                                                isHome = true
+                                            } catch (e: Exception) {
+                                                message = e.message ?: "Profile loading failed"
+                                            }
+                                        } else {
+                                            AuthRepository.signOut()
+                                            message = "Your registration is pending approval."
                                         }
                                     } else {
-                                        AuthRepository.signOut()
-                                        message = "Your registration is pending family approval."
+                                        message = result.exceptionOrNull()?.message
+                                            ?: "Login failed."
                                     }
-                                } else {
-                                    message = result.exceptionOrNull()?.message
-                                        ?: "Login failed."
+                                }
+                            },
+                            onRegister = { name, email, password, country ->
+                                scope.launch {
+                                    val result = AuthRepository.register(
+                                        name, email, password, country
+                                    )
+
+                                    if (result.isSuccess) {
+                                        AuthRepository.signOut()
+                                        message = "Registration successful! Wait for family approval."
+                                    } else {
+                                        message = result.exceptionOrNull()?.message
+                                            ?: "Registration failed."
+                                    }
                                 }
                             }
-                        },
-                        onRegister = { name, email, password, country ->
-                            scope.launch {
-                                val result = AuthRepository.register(
-                                    name, email, password, country
-                                )
-                                if (result.isSuccess) {
-                                    AuthRepository.signOut()
-                                    message = "Registration successful! Please wait for family approval."
-                                } else {
-                                    message = result.exceptionOrNull()?.message
-                                        ?: "Registration failed."
-                                }
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
 
                 message?.let { text ->
