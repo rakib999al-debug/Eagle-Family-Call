@@ -11,12 +11,13 @@ import com.eagle.familycall.data.AuthRepository
 import com.eagle.familycall.data.EagleIdRepository
 import com.eagle.familycall.ui.AuthScreen
 import com.eagle.familycall.ui.HomeScreen
-import com.eagle.familycall.ui.FamilyMembersScreen
+import com.eagle.familycall.ui.ContactSearchScreen
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -24,24 +25,23 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 var message by remember { mutableStateOf<String?>(null) }
                 var isHome by remember { mutableStateOf(false) }
-                var showMembers by remember { mutableStateOf(false) }
+                var showSearch by remember { mutableStateOf(false) }
                 var userName by remember { mutableStateOf("Family Member") }
 
                 val scope = rememberCoroutineScope()
 
-                BackHandler(enabled = showMembers) {
-                    showMembers = false
+                BackHandler(enabled = showSearch) {
+                    showSearch = false
                 }
 
                 when {
-                    showMembers -> {
-                        FamilyMembersScreen(
-                            onBack = { showMembers = false },
-                            onAudioCall = {
-                                message = "Voice calling will be enabled in a later stage."
+                    showSearch -> {
+                        ContactSearchScreen(
+                            onBack = {
+                                showSearch = false
                             },
-                            onVideoCall = {
-                                message = "Video calling will be enabled in a later stage."
+                            onSendRequest = {
+                                message = "Contact requests will be enabled in the next step."
                             }
                         )
                     }
@@ -49,10 +49,12 @@ class MainActivity : ComponentActivity() {
                     isHome -> {
                         HomeScreen(
                             userName = userName,
-                            onFamilyMembers = { showMembers = true },
+                            onFindFamily = {
+                                showSearch = true
+                            },
                             onSignOut = {
                                 AuthRepository.signOut()
-                                showMembers = false
+                                showSearch = false
                                 isHome = false
                             }
                         )
@@ -109,6 +111,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             },
+
                             onRegister = { name, email, password, country ->
                                 scope.launch {
                                     val result = AuthRepository.register(
@@ -130,11 +133,21 @@ class MainActivity : ComponentActivity() {
 
                 message?.let { text ->
                     AlertDialog(
-                        onDismissRequest = { message = null },
-                        title = { Text("Eagle Family Call") },
-                        text = { Text(text) },
+                        onDismissRequest = {
+                            message = null
+                        },
+                        title = {
+                            Text("Eagle Family Call")
+                        },
+                        text = {
+                            Text(text)
+                        },
                         confirmButton = {
-                            TextButton(onClick = { message = null }) {
+                            TextButton(
+                                onClick = {
+                                    message = null
+                                }
+                            ) {
                                 Text("OK")
                             }
                         }
