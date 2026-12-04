@@ -9,9 +9,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.eagle.familycall.data.AuthRepository
 import com.eagle.familycall.data.EagleIdRepository
+import com.eagle.familycall.data.ContactRequestRepository
 import com.eagle.familycall.ui.AuthScreen
 import com.eagle.familycall.ui.HomeScreen
 import com.eagle.familycall.ui.ContactSearchScreen
+import com.eagle.familycall.ui.IncomingRequestsScreen
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -26,12 +28,16 @@ class MainActivity : ComponentActivity() {
                 var message by remember { mutableStateOf<String?>(null) }
                 var isHome by remember { mutableStateOf(false) }
                 var showSearch by remember { mutableStateOf(false) }
+                var showRequests by remember { mutableStateOf(false) }
                 var userName by remember { mutableStateOf("Family Member") }
 
                 val scope = rememberCoroutineScope()
 
-                BackHandler(enabled = showSearch) {
+                BackHandler(
+                    enabled = showSearch || showRequests
+                ) {
                     showSearch = false
+                    showRequests = false
                 }
 
                 when {
@@ -40,8 +46,27 @@ class MainActivity : ComponentActivity() {
                             onBack = {
                                 showSearch = false
                             },
-                            onSendRequest = {
-                                message = "Contact requests will be enabled in the next step."
+                            onSendRequest = { contact ->
+                                scope.launch {
+                                    val result =
+                                        ContactRequestRepository.sendRequest(contact)
+
+                                    if (result.isSuccess) {
+                                        showSearch = false
+                                        message = "Contact request sent successfully."
+                                    } else {
+                                        message = result.exceptionOrNull()?.message
+                                            ?: "Could not send contact request."
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    showRequests -> {
+                        IncomingRequestsScreen(
+                            onBack = {
+                                showRequests = false
                             }
                         )
                     }
@@ -52,9 +77,13 @@ class MainActivity : ComponentActivity() {
                             onFindFamily = {
                                 showSearch = true
                             },
+                            onContactRequests = {
+                                showRequests = true
+                            },
                             onSignOut = {
                                 AuthRepository.signOut()
                                 showSearch = false
+                                showRequests = false
                                 isHome = false
                             }
                         )
@@ -64,7 +93,8 @@ class MainActivity : ComponentActivity() {
                         AuthScreen(
                             onLogin = { email, password ->
                                 scope.launch {
-                                    val result = AuthRepository.login(email, password)
+                                    val result =
+                                        AuthRepository.login(email, password)
 
                                     if (result.isSuccess) {
                                         if (result.getOrNull() == "approved") {
@@ -79,8 +109,9 @@ class MainActivity : ComponentActivity() {
                                                     .child("name")
                                                     .get().await()
 
-                                                userName = snapshot.getValue(String::class.java)
-                                                    ?: "Family Member"
+                                                userName = snapshot.getValue(
+                                                    String::class.java
+                                                ) ?: "Family Member"
 
                                                 val eagleResult =
                                                     EagleIdRepository.ensureEagleId()
@@ -103,7 +134,8 @@ class MainActivity : ComponentActivity() {
                                             }
                                         } else {
                                             AuthRepository.signOut()
-                                            message = "Your registration is pending approval."
+                                            message =
+                                                "Your registration is pending approval."
                                         }
                                     } else {
                                         message = result.exceptionOrNull()?.message
@@ -120,7 +152,8 @@ class MainActivity : ComponentActivity() {
 
                                     if (result.isSuccess) {
                                         AuthRepository.signOut()
-                                        message = "Registration successful! Wait for family approval."
+                                        message =
+                                            "Registration successful! Wait for family approval."
                                     } else {
                                         message = result.exceptionOrNull()?.message
                                             ?: "Registration failed."
