@@ -29,7 +29,6 @@ object EagleIdRepository {
                 ?: throw Exception("User not logged in")
 
             val userRef = database.child("users").child(uid)
-
             val profile = userRef.get().await()
 
             val status = profile.child("approvalStatus")
@@ -39,29 +38,52 @@ object EagleIdRepository {
                 throw Exception("Account is not approved")
             }
 
+            val name = profile.child("name")
+                .getValue(String::class.java)
+                ?: "Family Member"
+
             val existingId = profile.child("eagleId")
                 .getValue(String::class.java)
 
             if (!existingId.isNullOrBlank()) {
-                val mapping = database.child("eagleIdLookup")
-                    .child(existingId).get().await()
+                val lookupRef = database.child("eagleIdLookup")
+                    .child(existingId)
+
+                val mapping = lookupRef.get().await()
 
                 if (!mapping.exists()) {
-                    database.child("eagleIdLookup")
-                        .child(existingId).setValue(uid).await()
-                } else if (mapping.getValue(String::class.java) != uid) {
-                    throw Exception("Eagle ID conflict")
+                    lookupRef.setValue(
+                        mapOf(
+                            "uid" to uid,
+                            "name" to name,
+                            "eagleId" to existingId
+                        )
+                    ).await()
+                } else {
+                    val mappedUid = mapping.child("uid")
+                        .getValue(String::class.java)
+
+                    if (mappedUid != uid) {
+                        throw Exception("Eagle ID conflict")
+                    }
                 }
 
                 return Result.success(existingId)
             }
 
             val newId = generateId()
+            val lookupRef = database.child("eagleIdLookup")
+                .child(newId)
 
             userRef.child("eagleId").setValue(newId).await()
 
-            database.child("eagleIdLookup")
-                .child(newId).setValue(uid).await()
+            lookupRef.setValue(
+                mapOf(
+                    "uid" to uid,
+                    "name" to name,
+                    "eagleId" to newId
+                )
+            ).await()
 
             Result.success(newId)
 
