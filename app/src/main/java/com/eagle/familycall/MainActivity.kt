@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.eagle.familycall.data.AuthRepository
+import com.eagle.familycall.data.EagleIdRepository
 import com.eagle.familycall.ui.AuthScreen
 import com.eagle.familycall.ui.HomeScreen
 import com.eagle.familycall.ui.FamilyMembersScreen
@@ -37,10 +38,10 @@ class MainActivity : ComponentActivity() {
                         FamilyMembersScreen(
                             onBack = { showMembers = false },
                             onAudioCall = {
-                                message = "Voice calling will be enabled in the next stage."
+                                message = "Voice calling will be enabled in a later stage."
                             },
                             onVideoCall = {
-                                message = "Video calling will be enabled in the next stage."
+                                message = "Video calling will be enabled in a later stage."
                             }
                         )
                     }
@@ -79,7 +80,20 @@ class MainActivity : ComponentActivity() {
                                                 userName = snapshot.getValue(String::class.java)
                                                     ?: "Family Member"
 
+                                                val eagleResult =
+                                                    EagleIdRepository.ensureEagleId()
+
                                                 isHome = true
+
+                                                message = if (eagleResult.isSuccess) {
+                                                    "Your Eagle ID: ${eagleResult.getOrNull()}"
+                                                } else {
+                                                    "Login successful, but Eagle ID creation failed: ${
+                                                        eagleResult.exceptionOrNull()?.message
+                                                            ?: "Unknown error"
+                                                    }"
+                                                }
+
                                             } catch (e: Exception) {
                                                 AuthRepository.signOut()
                                                 message = e.message
