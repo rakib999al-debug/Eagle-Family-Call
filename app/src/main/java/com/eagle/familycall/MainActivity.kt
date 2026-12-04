@@ -1,11 +1,12 @@
+
 package com.eagle.familycall
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.window.Dialog
 import com.eagle.familycall.data.AuthRepository
 import com.eagle.familycall.ui.AuthScreen
 import com.eagle.familycall.ui.HomeScreen
@@ -27,6 +28,10 @@ class MainActivity : ComponentActivity() {
 
                 val scope = rememberCoroutineScope()
 
+                BackHandler(enabled = showMembers) {
+                    showMembers = false
+                }
+
                 when {
                     showMembers -> {
                         FamilyMembersScreen(
@@ -46,6 +51,7 @@ class MainActivity : ComponentActivity() {
                             onFamilyMembers = { showMembers = true },
                             onSignOut = {
                                 AuthRepository.signOut()
+                                showMembers = false
                                 isHome = false
                             }
                         )
@@ -60,7 +66,9 @@ class MainActivity : ComponentActivity() {
                                     if (result.isSuccess) {
                                         if (result.getOrNull() == "approved") {
                                             try {
-                                                val uid = AuthRepository.currentUserId!!
+                                                val uid = AuthRepository.currentUserId
+                                                    ?: throw Exception("User session not found")
+
                                                 val snapshot = FirebaseDatabase
                                                     .getInstance().reference
                                                     .child("users")
@@ -70,9 +78,12 @@ class MainActivity : ComponentActivity() {
 
                                                 userName = snapshot.getValue(String::class.java)
                                                     ?: "Family Member"
+
                                                 isHome = true
                                             } catch (e: Exception) {
-                                                message = e.message ?: "Profile loading failed"
+                                                AuthRepository.signOut()
+                                                message = e.message
+                                                    ?: "Profile loading failed"
                                             }
                                         } else {
                                             AuthRepository.signOut()
