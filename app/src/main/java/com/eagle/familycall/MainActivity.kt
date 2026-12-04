@@ -5,18 +5,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import com.eagle.familycall.data.AuthRepository
-import com.eagle.familycall.data.EagleIdRepository
 import com.eagle.familycall.data.ContactRequestRepository
-import com.eagle.familycall.ui.AuthScreen
-import com.eagle.familycall.ui.HomeScreen
-import com.eagle.familycall.ui.ContactSearchScreen
-import com.eagle.familycall.ui.IncomingRequestsScreen
-import com.eagle.familycall.ui.ContactsScreen
-import com.eagle.familycall.ui.AdminDashboardScreen
-import com.google.firebase.auth.FirebaseAuth
+import com.eagle.familycall.data.EagleIdRepository
+import com.eagle.familycall.ui.*
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -34,6 +31,7 @@ class MainActivity : ComponentActivity() {
 
                 var showSearch by remember { mutableStateOf(false) }
                 var showRequests by remember { mutableStateOf(false) }
+                var showSentRequests by remember { mutableStateOf(false) }
                 var showContacts by remember { mutableStateOf(false) }
                 var showAdmin by remember { mutableStateOf(false) }
 
@@ -43,14 +41,19 @@ class MainActivity : ComponentActivity() {
 
                 val scope = rememberCoroutineScope()
 
-                BackHandler(
-                    enabled = showSearch || showRequests ||
-                        showContacts || showAdmin
-                ) {
+                fun closeScreens() {
                     showSearch = false
                     showRequests = false
+                    showSentRequests = false
                     showContacts = false
                     showAdmin = false
+                }
+
+                BackHandler(
+                    enabled = showSearch || showRequests ||
+                        showSentRequests || showContacts || showAdmin
+                ) {
+                    closeScreens()
                 }
 
                 when {
@@ -72,9 +75,8 @@ class MainActivity : ComponentActivity() {
                                         showSearch = false
                                         message = "Contact request sent successfully."
                                     } else {
-                                        message =
-                                            result.exceptionOrNull()?.message
-                                                ?: "Could not send contact request."
+                                        message = result.exceptionOrNull()?.message
+                                            ?: "Could not send contact request."
                                     }
                                 }
                             }
@@ -84,6 +86,12 @@ class MainActivity : ComponentActivity() {
                     showRequests -> {
                         IncomingRequestsScreen(
                             onBack = { showRequests = false }
+                        )
+                    }
+
+                    showSentRequests -> {
+                        SentRequestsScreen(
+                            onBack = { showSentRequests = false }
                         )
                     }
 
@@ -109,19 +117,17 @@ class MainActivity : ComponentActivity() {
                             onFindFamily = { showSearch = true },
                             onContacts = { showContacts = true },
                             onContactRequests = { showRequests = true },
+                            onSentRequests = { showSentRequests = true },
                             onAdminDashboard = {
                                 if (isAdmin) showAdmin = true
                             },
                             onSignOut = {
                                 AuthRepository.signOut()
-                                showSearch = false
-                                showRequests = false
-                                showContacts = false
-                                showAdmin = false
+                                closeScreens()
                                 isHome = false
                                 isAdmin = false
-                                eagleId = ""
                                 userName = "Family Member"
+                                eagleId = ""
                             }
                         )
                     }
@@ -129,6 +135,7 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         AuthScreen(
                             isLoading = isLoading,
+
                             onLogin = { email, password ->
                                 scope.launch {
                                     isLoading = true
@@ -147,7 +154,7 @@ class MainActivity : ComponentActivity() {
                                                         "User session not found"
                                                     )
 
-                                            val snapshot =
+                                            val nameSnapshot =
                                                 FirebaseDatabase.getInstance()
                                                     .reference
                                                     .child("users")
@@ -157,8 +164,9 @@ class MainActivity : ComponentActivity() {
                                                     .await()
 
                                             val loadedName =
-                                                snapshot.getValue(String::class.java)
-                                                    ?: "Family Member"
+                                                nameSnapshot.getValue(
+                                                    String::class.java
+                                                ) ?: "Family Member"
 
                                             val eagleResult =
                                                 EagleIdRepository.ensureEagleId()
@@ -172,15 +180,15 @@ class MainActivity : ComponentActivity() {
                                             }
 
                                             userName = loadedName
-                                            eagleId =
-                                                eagleResult.getOrNull()
-                                                    ?: throw Exception(
-                                                        "Eagle ID is empty"
-                                                    )
+                                            eagleId = eagleResult.getOrNull()
+                                                ?: throw Exception(
+                                                    "Eagle ID is empty"
+                                                )
 
-                                            isAdmin = uid ==
-                                                "MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1"
+                                            isAdmin =
+                                                uid == "MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1"
 
+                                            closeScreens()
                                             isHome = true
 
                                         } else if (result.isSuccess) {
@@ -209,7 +217,10 @@ class MainActivity : ComponentActivity() {
 
                                     try {
                                         val result = AuthRepository.register(
-                                            name, email, password, country
+                                            name,
+                                            email,
+                                            password,
+                                            country
                                         )
 
                                         if (result.isSuccess) {
@@ -222,8 +233,8 @@ class MainActivity : ComponentActivity() {
                                                     ?: "Registration failed."
                                         }
                                     } catch (e: Exception) {
-                                        message = e.message
-                                            ?: "Registration failed."
+                                        message =
+                                            e.message ?: "Registration failed."
                                     } finally {
                                         isLoading = false
                                     }
@@ -233,13 +244,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                message?.let { text ->
+                message?.let { dialogMessage ->
                     AlertDialog(
                         onDismissRequest = { message = null },
-                        title = { Text("Eagle Family Call") },
-                        text = { Text(text) },
+                        title = {
+                            Text("Eagle Family Call")
+                        },
+                        text = {
+                            Text(dialogMessage)
+                        },
                         confirmButton = {
-                            TextButton(onClick = { message = null }) {
+                            TextButton(
+                                onClick = { message = null }
+                            ) {
                                 Text("OK")
                             }
                         }
