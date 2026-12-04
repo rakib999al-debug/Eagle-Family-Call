@@ -56,11 +56,41 @@ object ContactRequestRepository {
                 throw Exception("This member is already in your contacts")
             }
 
+            // Check whether the other member has already requested you.
+            val reverseRequest = database.child("contactRequests")
+                .child(uid).child(contact.uid).get().await()
+
+            val reverseStatus = reverseRequest.child("status")
+                .getValue(String::class.java)
+
+            if (reverseStatus == "pending") {
+                throw Exception(
+                    "This member has already sent you a request. Accept it from Contact Requests."
+                )
+            }
+
+            if (reverseStatus == "accepted") {
+                throw Exception(
+                    "This request is already accepted. Please refresh your Contacts."
+                )
+            }
+
             val requestRef = database.child("contactRequests")
                 .child(contact.uid).child(uid)
 
-            if (requestRef.get().await().exists()) {
-                throw Exception("A request already exists")
+            val existingRequest = requestRef.get().await()
+
+            if (existingRequest.exists()) {
+                val existingStatus = existingRequest.child("status")
+                    .getValue(String::class.java)
+
+                if (existingStatus == "pending") {
+                    throw Exception("A request is already pending")
+                }
+
+                if (existingStatus == "accepted") {
+                    throw Exception("This request has already been accepted")
+                }
             }
 
             val request = mapOf(
@@ -95,14 +125,27 @@ object ContactRequestRepository {
                 val status = item.child("status")
                     .getValue(String::class.java)
 
-                if (status != "pending") {
+                // Show pending requests and accepted requests
+                // whose contact entry has not been saved yet.
+                if (status != "pending" && status != "accepted") {
                     return@mapNotNull null
                 }
 
+                val fromUid = item.child("fromUid")
+                    .getValue(String::class.java)
+                    ?: return@mapNotNull null
+
+                if (status == "accepted") {
+                    val savedContact = database.child("contacts")
+                        .child(uid).child(fromUid).get().await()
+
+                    if (savedContact.exists()) {
+                        return@mapNotNull null
+                    }
+                }
+
                 ContactRequest(
-                    fromUid = item.child("fromUid")
-                        .getValue(String::class.java)
-                        ?: return@mapNotNull null,
+                    fromUid = fromUid,
                     fromName = item.child("fromName")
                         .getValue(String::class.java) ?: "Family Member",
                     fromEagleId = item.child("fromEagleId")
@@ -165,7 +208,8 @@ object ContactRequestRepository {
                 .getValue(String::class.java)
                 ?: throw Exception("Your Eagle ID is missing")
 
-            // Mark the request accepted first.
+            // Mark accepted first. If saving contacts fails,
+            // the request remains visible for another attempt.
             if (status == "pending") {
                 requestRef.child("status")
                     .setValue("accepted").await()
@@ -173,7 +217,6 @@ object ContactRequestRepository {
 
             val timestamp = System.currentTimeMillis()
 
-            // Add sender to recipient's contacts.
             val recipientContact = mapOf(
                 "uid" to fromUid,
                 "name" to senderName,
@@ -181,7 +224,6 @@ object ContactRequestRepository {
                 "addedAt" to timestamp
             )
 
-            // Add recipient to sender's contacts.
             val senderContact = mapOf(
                 "uid" to uid,
                 "name" to myName,
@@ -223,6 +265,34 @@ object ContactRequestRepository {
 
             requestRef.child("status")
                 .setValue("rejected").await()
+
+            Result.success(Unit)
+
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun cancelOutgoingRequest(
+        toUid: String
+    ): Result<Unit> {
+        return try {
+            val uid = currentUid()
+
+            val requestRef = database.child("contactRequests")
+                .child(toUid).child(uid)
+
+            val request = requestRef.get().await()
+
+            if (!request.exists() ||
+                request.child("status")
+                    .getValue(String::class.java) != "pending"
+            ) {
+                throw Exception("Pending request not found")
+            }
+
+            requestRef.child("status")
+                .setValue("cancelled").await()
 
             Result.success(Unit)
 
