@@ -36,9 +36,14 @@ object ContactRequestRepository {
             val profile = database.child("users")
                 .child(uid).get().await()
 
+            if (profile.child("approvalStatus")
+                    .getValue(String::class.java) != "approved"
+            ) {
+                throw Exception("Your account is not approved")
+            }
+
             val name = profile.child("name")
-                .getValue(String::class.java)
-                ?: "Family Member"
+                .getValue(String::class.java) ?: "Family Member"
 
             val eagleId = profile.child("eagleId")
                 .getValue(String::class.java)
@@ -96,7 +101,8 @@ object ContactRequestRepository {
 
                 ContactRequest(
                     fromUid = item.child("fromUid")
-                        .getValue(String::class.java) ?: return@mapNotNull null,
+                        .getValue(String::class.java)
+                        ?: return@mapNotNull null,
                     fromName = item.child("fromName")
                         .getValue(String::class.java) ?: "Family Member",
                     fromEagleId = item.child("fromEagleId")
@@ -125,31 +131,70 @@ object ContactRequestRepository {
 
             val request = requestRef.get().await()
 
-            if (!request.exists() ||
-                request.child("status").getValue(String::class.java) != "pending"
-            ) {
+            if (!request.exists()) {
                 throw Exception("Request is no longer available")
             }
 
-            val name = request.child("fromName")
+            val status = request.child("status")
+                .getValue(String::class.java)
+
+            if (status != "pending" && status != "accepted") {
+                throw Exception("Request is no longer available")
+            }
+
+            val senderName = request.child("fromName")
                 .getValue(String::class.java) ?: "Family Member"
 
-            val eagleId = request.child("fromEagleId")
+            val senderEagleId = request.child("fromEagleId")
                 .getValue(String::class.java)
                 ?: throw Exception("Sender Eagle ID is missing")
 
-            requestRef.child("status")
-                .setValue("accepted").await()
+            val myProfile = database.child("users")
+                .child(uid).get().await()
 
-            database.child("contacts").child(uid).child(fromUid)
-                .setValue(
-                    mapOf(
-                        "uid" to fromUid,
-                        "name" to name,
-                        "eagleId" to eagleId,
-                        "addedAt" to System.currentTimeMillis()
-                    )
-                ).await()
+            if (myProfile.child("approvalStatus")
+                    .getValue(String::class.java) != "approved"
+            ) {
+                throw Exception("Your account is not approved")
+            }
+
+            val myName = myProfile.child("name")
+                .getValue(String::class.java) ?: "Family Member"
+
+            val myEagleId = myProfile.child("eagleId")
+                .getValue(String::class.java)
+                ?: throw Exception("Your Eagle ID is missing")
+
+            // Mark the request accepted first.
+            if (status == "pending") {
+                requestRef.child("status")
+                    .setValue("accepted").await()
+            }
+
+            val timestamp = System.currentTimeMillis()
+
+            // Add sender to recipient's contacts.
+            val recipientContact = mapOf(
+                "uid" to fromUid,
+                "name" to senderName,
+                "eagleId" to senderEagleId,
+                "addedAt" to timestamp
+            )
+
+            // Add recipient to sender's contacts.
+            val senderContact = mapOf(
+                "uid" to uid,
+                "name" to myName,
+                "eagleId" to myEagleId,
+                "addedAt" to timestamp
+            )
+
+            val updates = mapOf(
+                "contacts/$uid/$fromUid" to recipientContact,
+                "contacts/$fromUid/$uid" to senderContact
+            )
+
+            database.updateChildren(updates).await()
 
             Result.success(Unit)
 
@@ -170,7 +215,8 @@ object ContactRequestRepository {
             val request = requestRef.get().await()
 
             if (!request.exists() ||
-                request.child("status").getValue(String::class.java) != "pending"
+                request.child("status")
+                    .getValue(String::class.java) != "pending"
             ) {
                 throw Exception("Request is no longer available")
             }
