@@ -12,9 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -23,6 +23,7 @@ fun HomeScreen(
     userName: String,
     eagleId: String,
     onFindFamily: () -> Unit,
+    onContacts: () -> Unit,
     onContactRequests: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -113,9 +114,19 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(22.dp))
 
             Button(
+                onClick = onContacts,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("My Contacts")
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            OutlinedButton(
                 onClick = onFindFamily,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
@@ -123,7 +134,7 @@ fun HomeScreen(
                 Text("Find Family")
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             OutlinedButton(
                 onClick = onContactRequests,
