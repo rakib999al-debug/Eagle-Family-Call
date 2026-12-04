@@ -14,6 +14,7 @@ import com.eagle.familycall.ui.AuthScreen
 import com.eagle.familycall.ui.HomeScreen
 import com.eagle.familycall.ui.ContactSearchScreen
 import com.eagle.familycall.ui.IncomingRequestsScreen
+import com.eagle.familycall.ui.ContactsScreen
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -28,8 +29,10 @@ class MainActivity : ComponentActivity() {
                 var message by remember { mutableStateOf<String?>(null) }
                 var isHome by remember { mutableStateOf(false) }
                 var isLoading by remember { mutableStateOf(false) }
+
                 var showSearch by remember { mutableStateOf(false) }
                 var showRequests by remember { mutableStateOf(false) }
+                var showContacts by remember { mutableStateOf(false) }
 
                 var userName by remember {
                     mutableStateOf("Family Member")
@@ -42,16 +45,19 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
 
                 BackHandler(
-                    enabled = showSearch || showRequests
+                    enabled = showSearch || showRequests || showContacts
                 ) {
                     showSearch = false
                     showRequests = false
+                    showContacts = false
                 }
 
                 when {
                     showSearch -> {
                         ContactSearchScreen(
-                            onBack = { showSearch = false },
+                            onBack = {
+                                showSearch = false
+                            },
                             onSendRequest = { contact ->
                                 scope.launch {
                                     val result =
@@ -72,7 +78,25 @@ class MainActivity : ComponentActivity() {
 
                     showRequests -> {
                         IncomingRequestsScreen(
-                            onBack = { showRequests = false }
+                            onBack = {
+                                showRequests = false
+                            }
+                        )
+                    }
+
+                    showContacts -> {
+                        ContactsScreen(
+                            onBack = {
+                                showContacts = false
+                            },
+                            onFindFamily = {
+                                showContacts = false
+                                showSearch = true
+                            },
+                            onContactRequests = {
+                                showContacts = false
+                                showRequests = true
+                            }
                         )
                     }
 
@@ -80,12 +104,22 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             userName = userName,
                             eagleId = eagleId,
-                            onFindFamily = { showSearch = true },
-                            onContactRequests = { showRequests = true },
+                            onFindFamily = {
+                                showSearch = true
+                            },
+                            onContacts = {
+                                showContacts = true
+                            },
+                            onContactRequests = {
+                                showRequests = true
+                            },
                             onSignOut = {
                                 AuthRepository.signOut()
+
                                 showSearch = false
                                 showRequests = false
+                                showContacts = false
+
                                 isHome = false
                                 eagleId = ""
                                 userName = "Family Member"
