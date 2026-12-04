@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 var message by remember { mutableStateOf<String?>(null) }
                 var isHome by remember { mutableStateOf(false) }
+                var isLoading by remember { mutableStateOf(false) }
                 var showSearch by remember { mutableStateOf(false) }
                 var showRequests by remember { mutableStateOf(false) }
 
@@ -50,9 +51,7 @@ class MainActivity : ComponentActivity() {
                 when {
                     showSearch -> {
                         ContactSearchScreen(
-                            onBack = {
-                                showSearch = false
-                            },
+                            onBack = { showSearch = false },
                             onSendRequest = { contact ->
                                 scope.launch {
                                     val result =
@@ -62,8 +61,9 @@ class MainActivity : ComponentActivity() {
                                         showSearch = false
                                         message = "Contact request sent successfully."
                                     } else {
-                                        message = result.exceptionOrNull()?.message
-                                            ?: "Could not send contact request."
+                                        message =
+                                            result.exceptionOrNull()?.message
+                                                ?: "Could not send contact request."
                                     }
                                 }
                             }
@@ -72,9 +72,7 @@ class MainActivity : ComponentActivity() {
 
                     showRequests -> {
                         IncomingRequestsScreen(
-                            onBack = {
-                                showRequests = false
-                            }
+                            onBack = { showRequests = false }
                         )
                     }
 
@@ -82,12 +80,8 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             userName = userName,
                             eagleId = eagleId,
-                            onFindFamily = {
-                                showSearch = true
-                            },
-                            onContactRequests = {
-                                showRequests = true
-                            },
+                            onFindFamily = { showSearch = true },
+                            onContactRequests = { showRequests = true },
                             onSignOut = {
                                 AuthRepository.signOut()
                                 showSearch = false
@@ -101,14 +95,19 @@ class MainActivity : ComponentActivity() {
 
                     else -> {
                         AuthScreen(
+                            isLoading = isLoading,
+
                             onLogin = { email, password ->
                                 scope.launch {
-                                    val result =
-                                        AuthRepository.login(email, password)
+                                    isLoading = true
+                                    message = null
 
-                                    if (result.isSuccess) {
-                                        if (result.getOrNull() == "approved") {
-                                            try {
+                                    try {
+                                        val result =
+                                            AuthRepository.login(email, password)
+
+                                        if (result.isSuccess) {
+                                            if (result.getOrNull() == "approved") {
                                                 val uid =
                                                     AuthRepository.currentUserId
                                                         ?: throw Exception(
@@ -131,60 +130,69 @@ class MainActivity : ComponentActivity() {
                                                 val eagleResult =
                                                     EagleIdRepository.ensureEagleId()
 
-                                                if (eagleResult.isSuccess) {
-                                                    userName = loadedName
-                                                    eagleId =
-                                                        eagleResult.getOrNull()
-                                                            ?: throw Exception(
-                                                                "Eagle ID is empty"
-                                                            )
-
-                                                    isHome = true
-                                                } else {
+                                                if (eagleResult.isFailure) {
                                                     throw Exception(
                                                         eagleResult.exceptionOrNull()
                                                             ?.message
-                                                            ?: "Eagle ID could not be loaded"
+                                                            ?: "Eagle ID loading failed"
                                                     )
                                                 }
 
-                                            } catch (e: Exception) {
+                                                userName = loadedName
+                                                eagleId =
+                                                    eagleResult.getOrNull()
+                                                        ?: throw Exception(
+                                                            "Eagle ID is empty"
+                                                        )
+
+                                                isHome = true
+                                            } else {
                                                 AuthRepository.signOut()
-                                                eagleId = ""
-                                                isHome = false
-                                                message = e.message
-                                                    ?: "Profile loading failed"
+                                                message =
+                                                    "Your registration is pending approval."
                                             }
                                         } else {
-                                            AuthRepository.signOut()
                                             message =
-                                                "Your registration is pending approval."
+                                                result.exceptionOrNull()?.message
+                                                    ?: "Login failed."
                                         }
-                                    } else {
-                                        message =
-                                            result.exceptionOrNull()?.message
-                                                ?: "Login failed."
+                                    } catch (e: Exception) {
+                                        AuthRepository.signOut()
+                                        message = e.message
+                                            ?: "Login failed."
+                                    } finally {
+                                        isLoading = false
                                     }
                                 }
                             },
 
                             onRegister = { name, email, password, country ->
                                 scope.launch {
-                                    val result = AuthRepository.register(
-                                        name,
-                                        email,
-                                        password,
-                                        country
-                                    )
+                                    isLoading = true
+                                    message = null
 
-                                    if (result.isSuccess) {
-                                        AuthRepository.signOut()
-                                        message =
-                                            "Registration successful! Wait for family approval."
-                                    } else {
-                                        message =
-                                            result.exceptionOrNull()?.message
-                                                ?: "Registration failed."
+                                    try {
+                                        val result = AuthRepository.register(
+                                            name,
+                                            email,
+                                            password,
+                                            country
+                                        )
+
+                                        if (result.isSuccess) {
+                                            AuthRepository.signOut()
+                                            message =
+                                                "Registration successful! Wait for family approval."
+                                        } else {
+                                            message =
+                                                result.exceptionOrNull()?.message
+                                                    ?: "Registration failed."
+                                        }
+                                    } catch (e: Exception) {
+                                        message = e.message
+                                            ?: "Registration failed."
+                                    } finally {
+                                        isLoading = false
                                     }
                                 }
                             }
@@ -194,20 +202,12 @@ class MainActivity : ComponentActivity() {
 
                 message?.let { text ->
                     AlertDialog(
-                        onDismissRequest = {
-                            message = null
-                        },
-                        title = {
-                            Text("Eagle Family Call")
-                        },
-                        text = {
-                            Text(text)
-                        },
+                        onDismissRequest = { message = null },
+                        title = { Text("Eagle Family Call") },
+                        text = { Text(text) },
                         confirmButton = {
                             TextButton(
-                                onClick = {
-                                    message = null
-                                }
+                                onClick = { message = null }
                             ) {
                                 Text("OK")
                             }
