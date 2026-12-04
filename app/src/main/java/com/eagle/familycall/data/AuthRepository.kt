@@ -1,3 +1,4 @@
+
 package com.eagle.familycall.data
 
 import com.google.firebase.auth.FirebaseAuth
@@ -18,14 +19,18 @@ object AuthRepository {
         password: String,
         country: String
     ): Result<Unit> {
+        var createdUser = false
+
         return try {
             val result = auth.createUserWithEmailAndPassword(
                 email.trim(),
                 password
             ).await()
 
+            createdUser = true
+
             val uid = result.user?.uid
-                ?: return Result.failure(Exception("Account creation failed"))
+                ?: throw Exception("Account creation failed")
 
             val profile = mapOf(
                 "uid" to uid,
@@ -44,6 +49,15 @@ object AuthRepository {
             Result.success(Unit)
 
         } catch (e: Exception) {
+            if (createdUser) {
+                try {
+                    auth.currentUser?.delete()?.await()
+                } catch (_: Exception) {
+                    // Cleanup will be retried manually if needed.
+                }
+            }
+
+            auth.signOut()
             Result.failure(e)
         }
     }
@@ -59,7 +73,7 @@ object AuthRepository {
             ).await()
 
             val uid = result.user?.uid
-                ?: return Result.failure(Exception("Login failed"))
+                ?: throw Exception("Login failed")
 
             val snapshot = database.child("users")
                 .child(uid)
@@ -67,9 +81,7 @@ object AuthRepository {
                 .get()
                 .await()
 
-            val status = snapshot.getValue(String::class.java)
-
-            when (status) {
+            when (snapshot.getValue(String::class.java)) {
                 "approved" -> Result.success("approved")
                 "pending" -> Result.success("pending")
                 else -> {
@@ -79,6 +91,7 @@ object AuthRepository {
             }
 
         } catch (e: Exception) {
+            auth.signOut()
             Result.failure(e)
         }
     }
