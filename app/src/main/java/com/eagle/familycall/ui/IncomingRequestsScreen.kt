@@ -1,18 +1,34 @@
 
 package com.eagle.familycall.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eagle.familycall.data.ContactRequest
 import com.eagle.familycall.data.ContactRequestRepository
 import kotlinx.coroutines.launch
@@ -21,27 +37,26 @@ import kotlinx.coroutines.launch
 fun IncomingRequestsScreen(
     onBack: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+
     var requests by remember {
         mutableStateOf<List<ContactRequest>>(emptyList())
     }
     var loading by remember { mutableStateOf(true) }
     var workingUid by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-
-    val scope = rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
 
     fun loadRequests() {
         scope.launch {
             loading = true
-
-            ContactRequestRepository.getIncomingRequests()
-                .onSuccess {
-                    requests = it
-                }
-                .onFailure {
-                    message = it.message ?: "Could not load requests"
-                }
-
+            val result = ContactRequestRepository.getIncomingRequests()
+            result.onSuccess {
+                requests = it
+                error = null
+            }.onFailure {
+                error = it.message ?: "Could not load requests"
+            }
             loading = false
         }
     }
@@ -50,174 +65,174 @@ fun IncomingRequestsScreen(
         loadRequests()
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF10213D),
-                        Color(0xFF050914)
-                    )
-                )
-            )
             .padding(20.dp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            Text(
+                text = "Contact Requests",
+                style = MaterialTheme.typography.headlineSmall
+            )
+
             TextButton(onClick = onBack) {
-                Text("← Back", color = Color.White)
+                Text("Back")
             }
+        }
 
-            Spacer(Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                "Contact Requests",
-                color = Color.White,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold
+        OutlinedButton(
+            onClick = { loadRequests() },
+            enabled = !loading && workingUid == null,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Refresh")
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.CenterHorizontally)
             )
-
-            Spacer(Modifier.height(8.dp))
-
+        } else if (error != null) {
             Text(
-                "People who want to connect with you",
-                color = Color.LightGray,
-                fontSize = 14.sp
+                text = error!!,
+                color = MaterialTheme.colorScheme.error
             )
-
-            Spacer(Modifier.height(24.dp))
-
-            when {
-                loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
+            Button(onClick = { loadRequests() }) {
+                Text("Try Again")
+            }
+        } else if (requests.isEmpty()) {
+            Text(
+                text = "No incoming contact requests.",
+                style = MaterialTheme.typography.bodyLarge
+            )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(
+                    items = requests,
+                    key = { it.fromUid }
+                ) { request ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        CircularProgressIndicator(color = Color.White)
-                    }
-                }
-
-                requests.isEmpty() -> {
-                    Text(
-                        "No pending contact requests.",
-                        color = Color.LightGray
-                    )
-                }
-
-                else -> {
-                    requests.forEach { request ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 14.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor =
-                                    Color.White.copy(alpha = 0.10f)
-                            )
+                        Column(
+                            modifier = Modifier.padding(16.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp)
+                            Text(
+                                text = request.fromName,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Text("Eagle ID: ${request.fromEagleId}")
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            if (request.status == "accepted") {
+                                Text(
+                                    text = "Accepted — contact setup needs completion",
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Text("Status: Pending")
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    request.fromName,
-                                    color = Color.White,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            workingUid = request.fromUid
 
-                                Spacer(Modifier.height(6.dp))
+                                            val result =
+                                                ContactRequestRepository.acceptRequest(
+                                                    request.fromUid
+                                                )
 
-                                Text(
-                                    "Eagle ID: ${request.fromEagleId}",
-                                    color = Color.LightGray
-                                )
+                                            result.onSuccess {
+                                                message = "Contact setup completed."
+                                            }.onFailure {
+                                                message = it.message
+                                                    ?: "Could not complete contact setup"
+                                            }
 
-                                Spacer(Modifier.height(16.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement =
-                                        Arrangement.spacedBy(10.dp)
+                                            workingUid = null
+                                            loadRequests()
+                                        }
+                                    },
+                                    enabled = workingUid == null,
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Button(
-                                        modifier = Modifier.weight(1f),
-                                        enabled = workingUid == null,
-                                        onClick = {
-                                            scope.launch {
-                                                workingUid = request.fromUid
-
-                                                ContactRequestRepository
-                                                    .acceptRequest(request.fromUid)
-                                                    .onSuccess {
-                                                        message = "Contact request accepted."
-                                                        loadRequests()
-                                                    }
-                                                    .onFailure {
-                                                        message = it.message
-                                                            ?: "Accept failed"
-                                                    }
-
-                                                workingUid = null
-                                            }
+                                    Text(
+                                        if (request.status == "accepted") {
+                                            "Complete Contact"
+                                        } else {
+                                            "Accept"
                                         }
-                                    ) {
-                                        Text(
-                                            if (workingUid == request.fromUid)
-                                                "Please wait..."
-                                            else "Accept"
-                                        )
-                                    }
+                                    )
+                                }
 
+                                if (request.status == "pending") {
                                     OutlinedButton(
-                                        modifier = Modifier.weight(1f),
-                                        enabled = workingUid == null,
                                         onClick = {
                                             scope.launch {
                                                 workingUid = request.fromUid
 
-                                                ContactRequestRepository
-                                                    .rejectRequest(request.fromUid)
-                                                    .onSuccess {
-                                                        message = "Request rejected."
-                                                        loadRequests()
-                                                    }
-                                                    .onFailure {
-                                                        message = it.message
-                                                            ?: "Reject failed"
-                                                    }
+                                                val result =
+                                                    ContactRequestRepository.rejectRequest(
+                                                        request.fromUid
+                                                    )
+
+                                                result.onSuccess {
+                                                    message = "Request rejected."
+                                                }.onFailure {
+                                                    message = it.message
+                                                        ?: "Could not reject request"
+                                                }
 
                                                 workingUid = null
+                                                loadRequests()
                                             }
-                                        }
+                                        },
+                                        enabled = workingUid == null,
+                                        modifier = Modifier.weight(1f)
                                     ) {
                                         Text("Reject")
                                     }
                                 }
                             }
+
+                            if (workingUid == request.fromUid) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                CircularProgressIndicator()
+                            }
                         }
                     }
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = { loadRequests() },
-                enabled = !loading && workingUid == null
-            ) {
-                Text("Refresh")
-            }
         }
     }
 
-    message?.let { text ->
+    if (message != null) {
         AlertDialog(
             onDismissRequest = { message = null },
             title = { Text("Eagle Family Call") },
-            text = { Text(text) },
+            text = { Text(message!!) },
             confirmButton = {
                 TextButton(onClick = { message = null }) {
                     Text("OK")
