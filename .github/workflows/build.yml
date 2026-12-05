@@ -24,17 +24,30 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Fix duplicate launcher icons
+        run: |
+          for dir in app/src/main/res/mipmap-*; do
+            [ -d "$dir" ] || continue
+
+            for name in ic_launcher ic_launcher_round; do
+              if [ -f "$dir/$name.webp" ] && [ -f "$dir/$name.png" ]; then
+                rm "$dir/$name.png"
+                echo "Removed duplicate: $dir/$name.png"
+              fi
+            done
+          done
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.3.1'
-          cache-provider: basic
 
       - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
