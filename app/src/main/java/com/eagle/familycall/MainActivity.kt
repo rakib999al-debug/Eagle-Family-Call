@@ -1,3 +1,4 @@
+
 package com.eagle.familycall
 
 import android.Manifest
@@ -30,129 +31,238 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         enableEdgeToEdge()
 
         setContent {
             EagleFamilyCallTheme {
-                val navController = rememberNavController()
-                var currentUser by remember { mutableStateOf(FamilyRepository.currentUserId) }
-                val startDestination = if (currentUser != null) "contacts" else "auth"
 
-                var incomingCall by remember { mutableStateOf<CallModel?>(null) }
+                val navController = rememberNavController()
+
+                var currentUser by remember {
+                    mutableStateOf(FamilyRepository.currentUserId)
+                }
+
+                val startDestination =
+                    if (currentUser != null) "contacts" else "auth"
+
+                var incomingCall by remember {
+                    mutableStateOf<CallModel?>(null)
+                }
+
                 val coroutineScope = rememberCoroutineScope()
-                val notificationPermissionLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission()
-                ) { }
+
+                val notificationPermissionLauncher =
+                    rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission()
+                    ) { }
 
                 LaunchedEffect(Unit) {
-                    if (Build.VERSION.SDK_INT >= 33 &&
+                    if (
+                        Build.VERSION.SDK_INT >= 33 &&
                         ContextCompat.checkSelfPermission(
                             this@MainActivity,
                             Manifest.permission.POST_NOTIFICATIONS
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        notificationPermissionLauncher.launch(
+                            Manifest.permission.POST_NOTIFICATIONS
+                        )
                     }
                 }
 
-                // Observe incoming calls if authenticated
+                // Observe incoming calls
                 LaunchedEffect(currentUser) {
-                    if (currentUser != null) {
-                        com.google.firebase.messaging.FirebaseMessaging.getInstance().token
-                            .addOnSuccessListener { token -> FamilyRepository.saveFcmToken(token) }
-                        FamilyRepository.observeIncomingCalls(currentUser).collectLatest { call ->
-                            incomingCall = call
-                        }
+
+                    val userId = currentUser
+
+                    if (userId != null) {
+
+                        com.google.firebase.messaging.FirebaseMessaging
+                            .getInstance()
+                            .token
+                            .addOnSuccessListener { token ->
+                                FamilyRepository.saveFcmToken(token)
+                            }
+
+                        FamilyRepository.observeIncomingCalls(userId)
+                            .collectLatest { call ->
+                                incomingCall = call
+                            }
                     }
                 }
 
+                // Handle notification call
                 LaunchedEffect(currentUser) {
-                    val callIdFromNotification = intent.getStringExtra("callId")
-                    if (currentUser != null && !callIdFromNotification.isNullOrBlank()) {
-                        incomingCall = FamilyRepository.getCall(callIdFromNotification)
+
+                    val userId = currentUser
+                    val callIdFromNotification =
+                        intent.getStringExtra("callId")
+
+                    if (
+                        userId != null &&
+                        !callIdFromNotification.isNullOrBlank()
+                    ) {
+                        incomingCall =
+                            FamilyRepository.getCall(callIdFromNotification)
+
                         intent.removeExtra("callId")
                     }
                 }
 
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+
+                    Box(
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+
                         NavHost(
                             navController = navController,
                             startDestination = startDestination
                         ) {
+
                             composable("auth") {
+
                                 AuthScreen(
                                     onAuthenticated = {
-                                        currentUser = FamilyRepository.currentUserId
+                                        currentUser =
+                                            FamilyRepository.currentUserId
+
                                         navController.navigate("contacts") {
-                                            popUpTo("auth") { inclusive = true }
+                                            popUpTo("auth") {
+                                                inclusive = true
+                                            }
                                         }
                                     },
                                     onPendingApproval = {
                                         navController.navigate("pending_approval") {
-                                            popUpTo("auth") { inclusive = true }
+                                            popUpTo("auth") {
+                                                inclusive = true
+                                            }
                                         }
                                     }
                                 )
                             }
+
                             composable("pending_approval") {
+
                                 PendingApprovalScreen(
                                     onSignOut = {
                                         currentUser = null
+
                                         navController.navigate("auth") {
-                                            popUpTo("pending_approval") { inclusive = true }
+                                            popUpTo("pending_approval") {
+                                                inclusive = true
+                                            }
                                         }
                                     }
                                 )
                             }
+
                             composable("contacts") {
+
                                 ContactListScreen(
-                                    onStartCall = { calleeId, calleeName, callType ->
+
+                                    onStartCall = {
+                                        calleeId,
+                                        calleeName,
+                                        callType ->
+
                                         coroutineScope.launch {
-                                            val callId = FamilyRepository.createCall(calleeId, calleeName, callType)
-                                            navController.navigate("call/$callId/$calleeId/${Uri.encode(calleeName)}/true/$callType")
+
+                                            val callId =
+                                                FamilyRepository.createCall(
+                                                    calleeId,
+                                                    calleeName,
+                                                    callType
+                                                )
+
+                                            navController.navigate(
+                                                "call/$callId/$calleeId/${Uri.encode(calleeName)}/true/$callType"
+                                            )
                                         }
                                     },
+
                                     onFindFamily = {
                                         navController.navigate("find_family")
                                     },
+
                                     onViewRequests = {
                                         navController.navigate("contact_requests")
                                     },
+
                                     onAdminDashboard = {
                                         navController.navigate("admin_dashboard")
                                     },
+
                                     onSignOut = {
                                         currentUser = null
+
                                         navController.navigate("auth") {
-                                            popUpTo("contacts") { inclusive = true }
+                                            popUpTo("contacts") {
+                                                inclusive = true
+                                            }
                                         }
                                     }
                                 )
                             }
+
                             composable("find_family") {
+
                                 FindFamilyScreen(
-                                    onBack = { navController.popBackStack() }
+                                    onBack = {
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
+
                             composable("contact_requests") {
+
                                 ContactRequestsScreen(
-                                    onBack = { navController.popBackStack() }
+                                    onBack = {
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
+
                             composable("admin_dashboard") {
+
                                 AdminDashboardScreen(
-                                    onBack = { navController.popBackStack() }
+                                    onBack = {
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
-                            composable("call/{callId}/{calleeId}/{peerName}/{isInitiator}/{callType}") { backStackEntry ->
-                                val callId = backStackEntry.arguments?.getString("callId") ?: ""
-                                val calleeId = backStackEntry.arguments?.getString("calleeId")
-                                val peerName = backStackEntry.arguments?.getString("peerName") ?: "Family"
-                                val isInitiator = backStackEntry.arguments?.getString("isInitiator")?.toBoolean() ?: true
-                                val callType = backStackEntry.arguments?.getString("callType") ?: "video"
+
+                            composable(
+                                "call/{callId}/{calleeId}/{peerName}/{isInitiator}/{callType}"
+                            ) { backStackEntry ->
+
+                                val callId =
+                                    backStackEntry.arguments
+                                        ?.getString("callId") ?: ""
+
+                                val calleeId =
+                                    backStackEntry.arguments
+                                        ?.getString("calleeId")
+
+                                val peerName =
+                                    backStackEntry.arguments
+                                        ?.getString("peerName") ?: "Family"
+
+                                val isInitiator =
+                                    backStackEntry.arguments
+                                        ?.getString("isInitiator")
+                                        ?.toBoolean() ?: true
+
+                                val callType =
+                                    backStackEntry.arguments
+                                        ?.getString("callType") ?: "video"
 
                                 CallScreen(
                                     callId = callId,
@@ -160,35 +270,66 @@ class MainActivity : ComponentActivity() {
                                     peerName = peerName,
                                     isInitiator = isInitiator,
                                     callType = callType,
+
                                     onCallEnded = {
-                                        stopService(Intent(applicationContext, CallForegroundService::class.java))
-                                        navController.popBackStack("contacts", false)
+                                        stopService(
+                                            Intent(
+                                                applicationContext,
+                                                CallForegroundService::class.java
+                                            )
+                                        )
+
+                                        navController.popBackStack(
+                                            "contacts",
+                                            false
+                                        )
                                     }
                                 )
                             }
                         }
 
-                        // Incoming Call Overlay Dialog
+                        // Incoming Call Overlay
+
                         if (incomingCall != null) {
+
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
                             ) {
+
                                 IncomingCallDialog(
+
                                     call = incomingCall!!,
+
                                     onAccept = {
+
                                         val call = incomingCall!!
                                         incomingCall = null
+
                                         coroutineScope.launch {
-                                            FamilyRepository.updateCallStatus(call.callId, "accepted")
-                                            navController.navigate("call/${call.callId}/${call.callerId}/${Uri.encode(call.callerName)}/false/${call.callType}")
+
+                                            FamilyRepository.updateCallStatus(
+                                                call.callId,
+                                                "accepted"
+                                            )
+
+                                            navController.navigate(
+                                                "call/${call.callId}/${call.callerId}/${Uri.encode(call.callerName)}/false/${call.callType}"
+                                            )
                                         }
                                     },
+
                                     onReject = {
+
                                         val call = incomingCall!!
                                         incomingCall = null
+
                                         coroutineScope.launch {
-                                            FamilyRepository.updateCallStatus(call.callId, "rejected")
+
+                                            FamilyRepository.updateCallStatus(
+                                                call.callId,
+                                                "rejected"
+                                            )
                                         }
                                     }
                                 )
