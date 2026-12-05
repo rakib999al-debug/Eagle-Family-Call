@@ -1,12 +1,19 @@
 package com.eagle.familycall.data
 
-import com.eagle.familycall.model.*
+import com.eagle.familycall.model.CallHistoryItem
+import com.eagle.familycall.model.CallModel
+import com.eagle.familycall.model.ContactRequest
+import com.eagle.familycall.model.FamilySearchResult
+import com.eagle.familycall.model.IncomingCallIndex
+import com.eagle.familycall.model.ProfileLoadState
+import com.eagle.familycall.model.User
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.*
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 import kotlin.random.Random
 
@@ -346,6 +353,11 @@ object FamilyRepository {
         }
     }
 
+    fun getFamilyMembersFlow(): Flow<List<User>> {
+        val uid = currentUserId ?: return flowOf(emptyList())
+        return getMyContactsFlow(uid)
+    }
+
     fun getAllApprovedUsersFlow(currentUid: String): Flow<List<User>> = callbackFlow {
         val ref = database.reference.child("users")
         val listener = object : ValueEventListener {
@@ -468,6 +480,16 @@ object FamilyRepository {
                 return Result.failure(Exception("Contact request already sent"))
             }
 
+            val incomingSnap = database.reference.child("contact_requests")
+                .orderByChild("receiverId").equalTo(uid).get().await()
+            val duplicateIncoming = incomingSnap.children.any { snap ->
+                val req = snap.getValue(ContactRequest::class.java)
+                req != null && req.senderId == targetUser.uid && req.status == "pending"
+            }
+            if (duplicateIncoming) {
+                return Result.failure(Exception("${targetUser.name} has already sent you a request"))
+            }
+
             val currentUserSnap = database.reference.child("users").child(uid).get().await()
             val currentUser = currentUserSnap.getValue(User::class.java)
                 ?: return Result.failure(Exception("Current user profile not found"))
@@ -490,6 +512,25 @@ object FamilyRepository {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    suspend fun sendContactRequest(targetEagleId: String): Result<Unit> {
+        return when (val result = searchFamilyByEagleId(targetEagleId)) {
+            is FamilySearchResult.Found -> when {
+                result.isAlreadyContact -> Result.failure(Exception("${result.user.name} is already in your contacts"))
+                result.isPendingRequest -> Result.failure(Exception("Contact request already sent"))
+                else -> sendContactRequest(result.user)
+            }
+            FamilySearchResult.NotFound -> Result.failure(Exception("Eagle ID not found"))
+            FamilySearchResult.CannotAddSelf -> Result.failure(Exception("Cannot add yourself"))
+            FamilySearchResult.NotApproved -> Result.failure(Exception("Member is not yet approved"))
+            is FamilySearchResult.Error -> Result.failure(Exception(result.message))
+        }
+    }
+
+    fun getContactRequestsFlow(): Flow<List<ContactRequest>> {
+        val uid = currentUserId ?: return flowOf(emptyList())
+        return getIncomingContactRequestsFlow(uid)
     }
 
     fun getIncomingContactRequestsFlow(uid: String): Flow<List<ContactRequest>> = callbackFlow {
