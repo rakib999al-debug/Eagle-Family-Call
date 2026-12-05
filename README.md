@@ -1,22 +1,22 @@
-# Eagle Family Call — incremental GitHub update
+# Eagle Family Call
 
-This ZIP is an overlay for the existing `rakib999al-debug/Eagle-Family-Call` repository. It is NOT a complete replacement repository.
+Private, ad-free Android voice and video calling application built for family communication between Qatar and Bangladesh.
 
-## Apply it
+## Features
+- **Permanent Family ID (`EAGLE-XXXXXX`)**: Automatically generated once per account with collision verification, persisted in Firebase Realtime Database (`/users/{uid}/eagleId` and `/eagle_ids/{eagleId}`), displayed on Home & Profile with 1-tap Copy ID.
+- **Email/Password Authentication & Admin Approval**: Registration with country selection (Qatar / Bangladesh), password reset, Pending Approval screen, and Admin Console (`mbshawon666@gmail.com`).
+- **Real WebRTC Audio & Video Calling**: Two-way voice and video calls with Unified Plan `PeerConnection`, shared `EglBase`, STUN + optional TURN support, front/rear camera switching, mute, speakerphone, call timer, ICE reconnection on Wi-Fi/mobile switches, and 45-second missed call timeout.
+- **iOS 26-Inspired Liquid Glass UI**: Clean white canvas, translucent rounded glass cards, floating bottom dock (`Family`, `Calls`, `Contacts`, `Profile`), custom Eagle-Receiver branding, and adaptive launcher icons.
+- **Contacts & Call History**: Search by Family ID, send/accept/reject contact requests, remove contacts, live online/offline presence, and complete call logs.
+- **Settings**: DataStore-persisted preferences for audio/video quality, notifications, vibration, online visibility, glass depth, and live permissions management.
 
-1. Download and extract this ZIP.
-2. Upload/copy its contents into the ROOT of the existing repository (`main` branch).
-3. When GitHub asks to replace files, replace only the same-path files included here.
-4. Do not delete other existing files. In particular, keep `app/google-services.json` already in the repository. It is the existing `eagle-family-call` Firebase configuration.
-5. Commit the changes after all files are uploaded.
+## Tech Stack
+- **Language:** Kotlin
+- **UI:** Jetpack Compose + Material 3
+- **Architecture:** MVVM (`EagleViewModel`, `FamilyRepository`, `SettingsRepository`)
+- **Backend:** Firebase Authentication, Firebase Realtime Database, Firebase Cloud Messaging, Firebase App Check
+- **Media:** WebRTC (`io.getstream:stream-webrtc-android:1.0.5`)
 
-## Included changes
-
-- Replaces `app/src/main/java/com/eagle/familycall/MainActivity.kt`, `app/src/main/AndroidManifest.xml`, `app/build.gradle.kts`, and this README.
-- Adds the AI Studio app screens, repository, model, WebRTC, FCM receiver, foreground service, theme and launcher resources.
-- Adds Firebase setup notes and an incoming-call rules snippet.
-- Adds Gradle wrapper scripts/JAR because the current repository did not contain them. The existing `gradle/wrapper/gradle-wrapper.properties` is intentionally preserved (Gradle 8.11.1).
-
-## Not production-ready yet
-
-The code has not been successfully built or tested on physical devices. FCM receiving code exists, but there is no trusted push-sending backend. STUN-only WebRTC cannot guarantee connections across all carrier networks; TURN is still needed. Read `FIREBASE_SETUP.md` before changing Firebase Rules. Never upload service-account credentials or permanent TURN secrets.
+## Build & Setup
+1. See [FIREBASE_SETUP.md](FIREBASE_SETUP.md) to publish `database.rules.json` and optionally configure TURN / FCM push relay.
+2. Open in Android Studio or run via GitHub Actions (`.github/workflows/android-build.yml`) to generate `app-debug.apk`.

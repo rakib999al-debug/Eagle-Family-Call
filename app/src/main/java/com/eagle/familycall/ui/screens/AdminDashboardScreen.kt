@@ -6,40 +6,62 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eagle.familycall.data.FamilyRepository
 import com.eagle.familycall.model.User
+import com.eagle.familycall.ui.components.LiquidGlassCard
+import com.eagle.familycall.ui.components.LocationPill
+import com.eagle.familycall.ui.components.UserAvatar
+import com.eagle.familycall.ui.theme.*
+import com.eagle.familycall.ui.viewmodel.EagleViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminDashboardScreen(
+    viewModel: EagleViewModel,
     onBack: () -> Unit
 ) {
-    val pendingUsersState = FamilyRepository.getPendingUsersFlow().collectAsState(initial = emptyList())
+    val pendingUsers by viewModel.pendingApprovals.collectAsState()
+    val approvedUsers by viewModel.allApprovedUsers.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+    var selectedSection by remember { mutableIntStateOf(0) }
 
     Scaffold(
+        containerColor = SoftMistBackground,
         topBar = {
             TopAppBar(
-                title = { Text("👑 Admin Approval Dashboard") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                title = {
+                    Column {
+                        Text(
+                            "Admin Console",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = EagleNavy,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Family Membership Governance",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateGray
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("admin_back_button")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = EagleNavy)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = PureWhite)
             )
         }
     ) { padding ->
@@ -47,52 +69,98 @@ fun AdminDashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp)
         ) {
-            Text(
-                text = "Pending Family Members",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Approve new family registrations from Qatar and Bangladesh",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (pendingUsersState.value.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No pending user approvals",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilterChip(
+                    selected = selectedSection == 0,
+                    onClick = { selectedSection = 0 },
+                    label = { Text("Pending (${pendingUsers.size})") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ElectricBlueSoft,
+                        selectedLabelColor = ElectricBlue
                     )
+                )
+                FilterChip(
+                    selected = selectedSection == 1,
+                    onClick = { selectedSection = 1 },
+                    label = { Text("Approved (${approvedUsers.size})") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ElectricBlueSoft,
+                        selectedLabelColor = ElectricBlue
+                    )
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (selectedSection == 0) {
+                if (pendingUsers.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Outlined.VerifiedUser,
+                                contentDescription = null,
+                                tint = EmeraldGreen,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("All family requests reviewed", color = SlateGray)
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
+                        items(pendingUsers, key = { it.uid }) { user ->
+                            PendingUserCard(
+                                user = user,
+                                onApprove = {
+                                    coroutineScope.launch { FamilyRepository.approveUser(user.uid) }
+                                },
+                                onReject = {
+                                    coroutineScope.launch { FamilyRepository.rejectUser(user.uid) }
+                                }
+                            )
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    items(pendingUsersState.value) { user ->
-                        PendingUserCard(
-                            user = user,
-                            onApprove = {
-                                coroutineScope.launch {
-                                    FamilyRepository.approveUser(user.uid)
+                    items(approvedUsers, key = { it.uid }) { user ->
+                        LiquidGlassCard(cornerRadius = 20.dp) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                UserAvatar(
+                                    name = user.name.ifBlank { user.email },
+                                    avatarBase64 = user.avatarBase64,
+                                    size = 44.dp,
+                                    isOnline = user.online
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = user.name.ifBlank { user.email },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = EagleNavy
+                                    )
+                                    Text(
+                                        text = "${user.eagleId} • ${user.email}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SlateGray
+                                    )
                                 }
-                            },
-                            onReject = {
-                                coroutineScope.launch {
-                                    FamilyRepository.rejectUser(user.uid)
-                                }
+                                LocationPill(location = user.location)
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -101,62 +169,67 @@ fun AdminDashboardScreen(
 }
 
 @Composable
-fun PendingUserCard(
+private fun PendingUserCard(
     user: User,
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
-    ) {
+    LiquidGlassCard(cornerRadius = 22.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            UserAvatar(
+                name = user.name.ifBlank { user.email },
+                avatarBase64 = user.avatarBase64,
+                size = 48.dp
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = user.name.ifBlank { user.email },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleMedium,
+                    color = EagleNavy,
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${user.email} • ${user.location}",
+                    text = user.email,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = SlateGray
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Eagle ID: ${user.eagleId}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LocationPill(location = user.location)
+                    Text(
+                        text = user.eagleId,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ElectricBlue,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconButton(
                     onClick = onReject,
                     modifier = Modifier
-                        .size(40.dp)
-                        .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp))
+                        .size(44.dp)
+                        .background(CrimsonSoft, RoundedCornerShape(14.dp))
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Reject", tint = MaterialTheme.colorScheme.onErrorContainer)
+                    Icon(Icons.Default.Close, contentDescription = "Reject", tint = CrimsonRed)
                 }
-
                 IconButton(
                     onClick = onApprove,
                     modifier = Modifier
-                        .size(40.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                        .size(44.dp)
+                        .background(EmeraldSoft, RoundedCornerShape(14.dp))
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = "Approve", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Default.Check, contentDescription = "Approve", tint = EmeraldGreen)
                 }
             }
         }

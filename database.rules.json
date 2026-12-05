@@ -1,0 +1,63 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && ($uid === auth.uid || auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1' || (root.child('users').child(auth.uid).child('approved').val() === true && root.child('users').child($uid).child('approved').val() === true))",
+        ".write": "auth != null && ($uid === auth.uid || auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1')",
+        "approved": {
+          ".write": "auth != null && (auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1' || (!data.exists() && newData.val() === false && $uid === auth.uid))"
+        },
+        "eagleId": {
+          ".write": "auth != null && ((!data.exists() && $uid === auth.uid && newData.isString() && newData.val().length > 4) || auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1')"
+        },
+        "contacts": {
+          "$peerUid": {
+            ".write": "auth != null && ($uid === auth.uid || ($peerUid === auth.uid && root.child('users').child(auth.uid).child('approved').val() === true))"
+          }
+        }
+      }
+    },
+    "eagle_ids": {
+      "$eagleId": {
+        ".read": "auth != null && (auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1' || root.child('users').child(auth.uid).child('approved').val() === true)",
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1')"
+      }
+    },
+    "contact_requests": {
+      ".indexOn": ["senderId", "receiverId"],
+      "$requestId": {
+        ".read": "auth != null && (data.child('senderId').val() === auth.uid || data.child('receiverId').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('senderId').val() === auth.uid && newData.child('receiverId').val() !== auth.uid && root.child('users').child(auth.uid).child('approved').val() === true) || (data.exists() && data.child('receiverId').val() === auth.uid))"
+      }
+    },
+    "incoming_calls": {
+      "$uid": {
+        ".read": "auth != null && $uid === auth.uid",
+        "$callId": {
+          ".write": "auth != null && ($uid === auth.uid || (newData.child('callerId').val() === auth.uid && root.child('users').child(auth.uid).child('approved').val() === true) || (!newData.exists() && data.child('callerId').val() === auth.uid))"
+        }
+      }
+    },
+    "calls": {
+      "$callId": {
+        ".read": "auth != null && (data.child('callerId').val() === auth.uid || data.child('calleeId').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('callerId').val() === auth.uid && newData.child('calleeId').val() !== auth.uid && root.child('users').child(auth.uid).child('approved').val() === true) || (data.exists() && (data.child('callerId').val() === auth.uid || data.child('calleeId').val() === auth.uid)))",
+        "callerCandidates": {
+          ".write": "auth != null && root.child('calls').child($callId).child('callerId').val() === auth.uid"
+        },
+        "calleeCandidates": {
+          ".write": "auth != null && root.child('calls').child($callId).child('calleeId').val() === auth.uid"
+        }
+      }
+    },
+    "call_history": {
+      "$uid": {
+        ".indexOn": ["timestamp"],
+        ".read": "auth != null && $uid === auth.uid",
+        ".write": "auth != null && $uid === auth.uid"
+      }
+    }
+  }
+}

@@ -1,69 +1,52 @@
 package com.eagle.familycall.ui.theme
 
 import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
-    primary = EaglePrimaryDark,
-    onPrimary = EagleOnPrimaryDark,
-    primaryContainer = EaglePrimaryContainerDark,
-    onPrimaryContainer = EagleOnPrimaryContainerDark,
-    secondary = EagleSecondaryDark,
-    onSecondary = EagleOnSecondaryDark,
-    background = EagleBackgroundDark,
-    surface = EagleSurfaceDark,
-    onSurface = EagleOnSurfaceDark,
-    surfaceVariant = EagleSurfaceVariantDark,
-    onSurfaceVariant = EagleOnSurfaceVariantDark
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = EaglePrimaryLight,
-    onPrimary = EagleOnPrimaryLight,
-    primaryContainer = EaglePrimaryContainerLight,
-    onPrimaryContainer = EagleOnPrimaryContainerLight,
-    secondary = EagleSecondaryLight,
-    onSecondary = EagleOnSecondaryLight,
-    background = EagleBackgroundLight,
-    surface = EagleSurfaceLight,
-    onSurface = EagleOnSurfaceLight,
-    surfaceVariant = EagleSurfaceVariantLight,
-    onSurfaceVariant = EagleOnSurfaceVariantLight
+private val EagleLightColorScheme = lightColorScheme(
+    primary = ElectricBlue,
+    onPrimary = PureWhite,
+    primaryContainer = ElectricBlueSoft,
+    onPrimaryContainer = EagleNavy,
+    secondary = EagleNavy,
+    onSecondary = PureWhite,
+    secondaryContainer = SkySilver,
+    onSecondaryContainer = EagleNavy,
+    background = PureWhite,
+    onBackground = InkBlack,
+    surface = PureWhite,
+    onSurface = InkBlack,
+    surfaceVariant = SoftMistBackground,
+    onSurfaceVariant = SlateGray,
+    outline = GlassBorderSilver,
+    error = CrimsonRed,
+    onError = PureWhite,
+    errorContainer = CrimsonSoft,
+    onErrorContainer = CrimsonRed
 )
 
 @Composable
 fun EagleFamilyCallTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
+    val colorScheme = EagleLightColorScheme
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.background.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                window.statusBarColor = PureWhite.toArgb()
+                window.navigationBarColor = PureWhite.toArgb()
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = true
+                controller.isAppearanceLightNavigationBars = true
+            }
         }
     }
 

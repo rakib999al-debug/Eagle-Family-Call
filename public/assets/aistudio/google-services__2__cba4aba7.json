@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "815742291161",
+    "firebase_url": "https://eagle-family-call-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "eagle-family-call",
+    "storage_bucket": "eagle-family-call.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:815742291161:android:8851ae1d079805e74cc2c8",
+        "android_client_info": {
+          "package_name": "com.eagle.familycall"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCYg-s_T6_dhA8WydHpKQUmUrebXMGLSfU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

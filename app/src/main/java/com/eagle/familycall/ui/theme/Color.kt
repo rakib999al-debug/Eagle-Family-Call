@@ -2,35 +2,27 @@ package com.eagle.familycall.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val EaglePrimaryDark = Color(0xFF0EA5E9) // Sky blue / Eagle blue
-val EagleOnPrimaryDark = Color(0xFF0F172A)
-val EaglePrimaryContainerDark = Color(0xFF0369A1)
-val EagleOnPrimaryContainerDark = Color(0xFFE0F2FE)
+// iOS 26 Inspired Liquid Glass on Clean White Palette
+val PureWhite = Color(0xFFFFFFFF)
+val SoftMistBackground = Color(0xFFF5F7FB)
+val GlassSurfaceLight = Color(0xD9FFFFFF) // 85% translucent white
+val GlassSurfaceSubtle = Color(0xF2FFFFFF)
+val GlassBorderSilver = Color(0xFFDCE4F0)
+val GlassHighlightWhite = Color(0xFFFFFFFF)
 
-val EagleSecondaryDark = Color(0xFF38BDF8)
-val EagleOnSecondaryDark = Color(0xFF0F172A)
+val InkBlack = Color(0xFF0A111F)
+val SlateGray = Color(0xFF5A6578)
+val MutedGray = Color(0xFF8C96A8)
 
-val EagleBackgroundDark = Color(0xFF090D16) // Deep night sky / Qatar-Bangladesh dark
-val EagleSurfaceDark = Color(0xFF111827)
-val EagleOnSurfaceDark = Color(0xFFF8FAFC)
-val EagleSurfaceVariantDark = Color(0xFF1E293B)
-val EagleOnSurfaceVariantDark = Color(0xFF94A3B8)
+val EagleNavy = Color(0xFF0B1A33)
+val EagleNavyDeep = Color(0xFF061B36)
+val ElectricBlue = Color(0xFF007AFF)
+val ElectricBlueSoft = Color(0xFFEAF3FF)
+val SkySilver = Color(0xFFE6EDF7)
 
-val EaglePrimaryLight = Color(0xFF0284C7)
-val EagleOnPrimaryLight = Color(0xFFFFFFFF)
-val EaglePrimaryContainerLight = Color(0xFFBAE6FD)
-val EagleOnPrimaryContainerLight = Color(0xFF0369A1)
-
-val EagleSecondaryLight = Color(0xFF0EA5E9)
-val EagleOnSecondaryLight = Color(0xFFFFFFFF)
-
-val EagleBackgroundLight = Color(0xFFF1F5F9)
-val EagleSurfaceLight = Color(0xFFFFFFFF)
-val EagleOnSurfaceLight = Color(0xFF0F172A)
-val EagleSurfaceVariantLight = Color(0xFFE2E8F0)
-val EagleOnSurfaceVariantLight = Color(0xFF64748B)
-
-val CallGreen = Color(0xFF22C55E)
-val CallRed = Color(0xFFEF4444)
-val GlassWhite = Color(0x1FFFFFFF)
-val GlassBorder = Color(0x33FFFFFF)
+val EmeraldGreen = Color(0xFF16A34A)
+val EmeraldSoft = Color(0xFFDCFCE7)
+val CrimsonRed = Color(0xFFEF4444)
+val CrimsonSoft = Color(0xFFFEE2E2)
+val AmberGold = Color(0xFFD97706)
+val AmberSoft = Color(0xFFFEF3C7)

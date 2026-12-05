@@ -1,0 +1,6 @@
+{
+  "name": "Eagle Family Call",
+  "description": "Private internet calling app for family between Qatar and Bangladesh",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
