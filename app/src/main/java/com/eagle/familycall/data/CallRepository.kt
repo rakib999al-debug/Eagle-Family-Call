@@ -20,17 +20,21 @@ object CallRepository {
         calleeName: String,
         callType: String
     ): Result<String> {
+
         return try {
+
             val callerId = currentUid()
 
             require(callerId != calleeId) {
                 "You cannot call yourself"
             }
+
             require(callType == "audio" || callType == "video") {
                 "Invalid call type"
             }
 
             val callRef = calls.push()
+
             val callId = callRef.key
                 ?: throw Exception("Could not create call ID")
 
@@ -46,7 +50,9 @@ object CallRepository {
             )
 
             callRef.setValue(call).await()
+
             Result.success(callId)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -67,7 +73,9 @@ object CallRepository {
         field: String,
         sdp: String
     ): Result<Unit> {
+
         return try {
+
             require(sdp.isNotBlank()) {
                 "SDP cannot be empty"
             }
@@ -78,6 +86,7 @@ object CallRepository {
                 .await()
 
             Result.success(Unit)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -88,12 +97,15 @@ object CallRepository {
         candidate: IceCandidateModel,
         isCaller: Boolean
     ): Result<Unit> {
+
         return try {
+
             val uid = currentUid()
             val snapshot = calls.child(callId).get().await()
 
             val callerId = snapshot.child("callerId")
                 .getValue(String::class.java)
+
             val calleeId = snapshot.child("calleeId")
                 .getValue(String::class.java)
 
@@ -124,7 +136,9 @@ object CallRepository {
             }
 
             candidateRef.setValue(values).await()
+
             Result.success(Unit)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -134,7 +148,9 @@ object CallRepository {
         callId: String,
         status: String
     ): Result<Unit> {
+
         return try {
+
             require(
                 status in setOf(
                     "accepted",
@@ -153,6 +169,7 @@ object CallRepository {
                 .await()
 
             Result.success(Unit)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -163,7 +180,9 @@ object CallRepository {
         onUpdate: (CallModel?) -> Unit,
         onError: (String) -> Unit
     ): ValueEventListener {
+
         val listener = object : ValueEventListener {
+
             override fun onDataChange(snapshot: DataSnapshot) {
                 onUpdate(snapshot.getValue(CallModel::class.java))
             }
@@ -174,6 +193,7 @@ object CallRepository {
         }
 
         calls.child(callId).addValueEventListener(listener)
+
         return listener
     }
 
@@ -183,6 +203,7 @@ object CallRepository {
         onCandidate: (IceCandidateModel) -> Unit,
         onError: (String) -> Unit
     ): ChildEventListener {
+
         val node = if (isCaller) {
             "calleeCandidates"
         } else {
@@ -190,6 +211,7 @@ object CallRepository {
         }
 
         val listener = object : ChildEventListener {
+
             override fun onChildAdded(
                 snapshot: DataSnapshot,
                 previousChildName: String?
@@ -203,9 +225,9 @@ object CallRepository {
                 previousChildName: String?
             ) = Unit
 
+            // Firebase callback requires only DataSnapshot here
             override fun onChildRemoved(
-                snapshot: DataSnapshot,
-                previousChildName: String?
+                snapshot: DataSnapshot
             ) = Unit
 
             override fun onChildMoved(
@@ -237,6 +259,7 @@ object CallRepository {
         isCaller: Boolean,
         listener: ChildEventListener
     ) {
+
         val node = if (isCaller) {
             "calleeCandidates"
         } else {
