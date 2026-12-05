@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "incomingCalls": {
+      "$calleeUid": {
+        ".read": "auth != null && auth.uid === $calleeUid",
+        "$callId": {
+          ".write": "auth != null && ((!data.exists() && newData.val() === true && root.child('calls').child($callId).child('callerId').val() === auth.uid && root.child('calls').child($callId).child('calleeId').val() === $calleeUid && root.child('calls').child($callId).child('status').val() === 'ringing' && root.child('approvedMembers').child(auth.uid).val() === true && root.child('approvedMembers').child($calleeUid).val() === true) || (!newData.exists() && (auth.uid === $calleeUid || (auth.uid === root.child('calls').child($callId).child('callerId').val()))))",
+          ".validate": "!newData.exists() || newData.val() === true"
+        }
+      }
+    }
+  }
+}

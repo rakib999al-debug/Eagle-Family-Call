@@ -1,0 +1,10 @@
+Eagle Family Call — আগের GitHub Repository-তে আপডেট
+
+১) ZIP extract করো।
+২) ভেতরের সব ফাইল আগের Eagle-Family-Call repository-এর ROOT-এ upload করো।
+৩) একই path-এর ফাইল Replace করবে।
+৪) ZIP-এ না থাকা পুরোনো ফাইল Delete করবে না।
+৫) app/google-services.json ZIP-এ নেই—পুরোনো repository-র ফাইলটি রেখে দেবে।
+৬) সব ফাইল upload হলে commit করবে।
+
+গুরুত্বপূর্ণ: Firebase Rules এখনই Publish করবে না। FIREBASE_SETUP.md পড়ে আগে নিয়মগুলো মিলিয়ে নিতে হবে। Build/ফোনে পরীক্ষা এখনো সফলভাবে যাচাই করা হয়নি।

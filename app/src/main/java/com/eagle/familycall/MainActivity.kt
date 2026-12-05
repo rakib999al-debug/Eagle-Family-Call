@@ -1,266 +1,200 @@
-
 package com.eagle.familycall
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
-import com.eagle.familycall.data.AuthRepository
-import com.eagle.familycall.data.ContactRequestRepository
-import com.eagle.familycall.data.EagleIdRepository
-import com.eagle.familycall.ui.*
-import com.google.firebase.database.FirebaseDatabase
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.eagle.familycall.data.FamilyRepository
+import com.eagle.familycall.model.CallModel
+import com.eagle.familycall.service.CallForegroundService
+import com.eagle.familycall.ui.screens.*
+import com.eagle.familycall.ui.theme.EagleFamilyCallTheme
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         setContent {
-            MaterialTheme {
-                var message by remember { mutableStateOf<String?>(null) }
-                var isHome by remember { mutableStateOf(false) }
-                var isLoading by remember { mutableStateOf(false) }
+            EagleFamilyCallTheme {
+                val navController = rememberNavController()
+                var currentUser by remember { mutableStateOf(FamilyRepository.currentUserId) }
+                val startDestination = if (currentUser != null) "contacts" else "auth"
 
-                var showSearch by remember { mutableStateOf(false) }
-                var showRequests by remember { mutableStateOf(false) }
-                var showSentRequests by remember { mutableStateOf(false) }
-                var showContacts by remember { mutableStateOf(false) }
-                var showAdmin by remember { mutableStateOf(false) }
+                var incomingCall by remember { mutableStateOf<CallModel?>(null) }
+                val coroutineScope = rememberCoroutineScope()
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { }
 
-                var isAdmin by remember { mutableStateOf(false) }
-                var userName by remember { mutableStateOf("Family Member") }
-                var eagleId by remember { mutableStateOf("") }
-
-                val scope = rememberCoroutineScope()
-
-                fun closeScreens() {
-                    showSearch = false
-                    showRequests = false
-                    showSentRequests = false
-                    showContacts = false
-                    showAdmin = false
+                LaunchedEffect(Unit) {
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
 
-                BackHandler(
-                    enabled = showSearch || showRequests ||
-                        showSentRequests || showContacts || showAdmin
-                ) {
-                    closeScreens()
+                // Observe incoming calls if authenticated
+                LaunchedEffect(currentUser) {
+                    if (currentUser != null) {
+                        com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                            .addOnSuccessListener { token -> FamilyRepository.saveFcmToken(token) }
+                        FamilyRepository.observeIncomingCalls(currentUser).collectLatest { call ->
+                            incomingCall = call
+                        }
+                    }
                 }
 
-                when {
-                    showAdmin && isAdmin -> {
-                        AdminDashboardScreen(
-                            onBack = { showAdmin = false }
-                        )
+                LaunchedEffect(currentUser) {
+                    val callIdFromNotification = intent.getStringExtra("callId")
+                    if (currentUser != null && !callIdFromNotification.isNullOrBlank()) {
+                        incomingCall = FamilyRepository.getCall(callIdFromNotification)
+                        intent.removeExtra("callId")
                     }
+                }
 
-                    showSearch -> {
-                        ContactSearchScreen(
-                            onBack = { showSearch = false },
-                            onSendRequest = { contact ->
-                                scope.launch {
-                                    val result =
-                                        ContactRequestRepository.sendRequest(contact)
-
-                                    if (result.isSuccess) {
-                                        showSearch = false
-                                        message = "Contact request sent successfully."
-                                    } else {
-                                        message = result.exceptionOrNull()?.message
-                                            ?: "Could not send contact request."
-                                    }
-                                }
-                            }
-                        )
-                    }
-
-                    showRequests -> {
-                        IncomingRequestsScreen(
-                            onBack = { showRequests = false }
-                        )
-                    }
-
-                    showSentRequests -> {
-                        SentRequestsScreen(
-                            onBack = { showSentRequests = false }
-                        )
-                    }
-
-                    showContacts -> {
-                        ContactsScreen(
-                            onBack = { showContacts = false },
-                            onFindFamily = {
-                                showContacts = false
-                                showSearch = true
-                            },
-                            onContactRequests = {
-                                showContacts = false
-                                showRequests = true
-                            }
-                        )
-                    }
-
-                    isHome -> {
-                        HomeScreen(
-                            userName = userName,
-                            eagleId = eagleId,
-                            isAdmin = isAdmin,
-                            onFindFamily = { showSearch = true },
-                            onContacts = { showContacts = true },
-                            onContactRequests = { showRequests = true },
-                            onSentRequests = { showSentRequests = true },
-                            onAdminDashboard = {
-                                if (isAdmin) showAdmin = true
-                            },
-                            onSignOut = {
-                                AuthRepository.signOut()
-                                closeScreens()
-                                isHome = false
-                                isAdmin = false
-                                userName = "Family Member"
-                                eagleId = ""
-                            }
-                        )
-                    }
-
-                    else -> {
-                        AuthScreen(
-                            isLoading = isLoading,
-
-                            onLogin = { email, password ->
-                                scope.launch {
-                                    isLoading = true
-                                    message = null
-
-                                    try {
-                                        val result =
-                                            AuthRepository.login(email, password)
-
-                                        if (result.isSuccess &&
-                                            result.getOrNull() == "approved"
-                                        ) {
-                                            val uid =
-                                                AuthRepository.currentUserId
-                                                    ?: throw Exception(
-                                                        "User session not found"
-                                                    )
-
-                                            val nameSnapshot =
-                                                FirebaseDatabase.getInstance()
-                                                    .reference
-                                                    .child("users")
-                                                    .child(uid)
-                                                    .child("name")
-                                                    .get()
-                                                    .await()
-
-                                            val loadedName =
-                                                nameSnapshot.getValue(
-                                                    String::class.java
-                                                ) ?: "Family Member"
-
-                                            val eagleResult =
-                                                EagleIdRepository.ensureEagleId()
-
-                                            if (eagleResult.isFailure) {
-                                                throw Exception(
-                                                    eagleResult.exceptionOrNull()
-                                                        ?.message
-                                                        ?: "Eagle ID loading failed"
-                                                )
-                                            }
-
-                                            userName = loadedName
-                                            eagleId = eagleResult.getOrNull()
-                                                ?: throw Exception(
-                                                    "Eagle ID is empty"
-                                                )
-
-                                            isAdmin =
-                                                uid == "MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1"
-
-                                            closeScreens()
-                                            isHome = true
-
-                                        } else if (result.isSuccess) {
-                                            AuthRepository.signOut()
-                                            message =
-                                                "Your registration is pending approval."
-                                        } else {
-                                            message =
-                                                result.exceptionOrNull()?.message
-                                                    ?: "Login failed."
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = startDestination
+                        ) {
+                            composable("auth") {
+                                AuthScreen(
+                                    onAuthenticated = {
+                                        currentUser = FamilyRepository.currentUserId
+                                        navController.navigate("contacts") {
+                                            popUpTo("auth") { inclusive = true }
                                         }
-
-                                    } catch (e: Exception) {
-                                        AuthRepository.signOut()
-                                        message = e.message ?: "Login failed."
-                                    } finally {
-                                        isLoading = false
-                                    }
-                                }
-                            },
-
-                            onRegister = { name, email, password, country ->
-                                scope.launch {
-                                    isLoading = true
-                                    message = null
-
-                                    try {
-                                        val result = AuthRepository.register(
-                                            name,
-                                            email,
-                                            password,
-                                            country
-                                        )
-
-                                        if (result.isSuccess) {
-                                            AuthRepository.signOut()
-                                            message =
-                                                "Registration successful! Wait for family approval."
-                                        } else {
-                                            message =
-                                                result.exceptionOrNull()?.message
-                                                    ?: "Registration failed."
+                                    },
+                                    onPendingApproval = {
+                                        navController.navigate("pending_approval") {
+                                            popUpTo("auth") { inclusive = true }
                                         }
-                                    } catch (e: Exception) {
-                                        message =
-                                            e.message ?: "Registration failed."
-                                    } finally {
-                                        isLoading = false
                                     }
-                                }
+                                )
                             }
-                        )
-                    }
-                }
+                            composable("pending_approval") {
+                                PendingApprovalScreen(
+                                    onSignOut = {
+                                        currentUser = null
+                                        navController.navigate("auth") {
+                                            popUpTo("pending_approval") { inclusive = true }
+                                        }
+                                    }
+                                )
+                            }
+                            composable("contacts") {
+                                ContactListScreen(
+                                    onStartCall = { calleeId, calleeName, callType ->
+                                        coroutineScope.launch {
+                                            val callId = FamilyRepository.createCall(calleeId, calleeName, callType)
+                                            navController.navigate("call/$callId/$calleeId/${Uri.encode(calleeName)}/true/$callType")
+                                        }
+                                    },
+                                    onFindFamily = {
+                                        navController.navigate("find_family")
+                                    },
+                                    onViewRequests = {
+                                        navController.navigate("contact_requests")
+                                    },
+                                    onAdminDashboard = {
+                                        navController.navigate("admin_dashboard")
+                                    },
+                                    onSignOut = {
+                                        currentUser = null
+                                        navController.navigate("auth") {
+                                            popUpTo("contacts") { inclusive = true }
+                                        }
+                                    }
+                                )
+                            }
+                            composable("find_family") {
+                                FindFamilyScreen(
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable("contact_requests") {
+                                ContactRequestsScreen(
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable("admin_dashboard") {
+                                AdminDashboardScreen(
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                            composable("call/{callId}/{calleeId}/{peerName}/{isInitiator}/{callType}") { backStackEntry ->
+                                val callId = backStackEntry.arguments?.getString("callId") ?: ""
+                                val calleeId = backStackEntry.arguments?.getString("calleeId")
+                                val peerName = backStackEntry.arguments?.getString("peerName") ?: "Family"
+                                val isInitiator = backStackEntry.arguments?.getString("isInitiator")?.toBoolean() ?: true
+                                val callType = backStackEntry.arguments?.getString("callType") ?: "video"
 
-                message?.let { dialogMessage ->
-                    AlertDialog(
-                        onDismissRequest = { message = null },
-                        title = {
-                            Text("Eagle Family Call")
-                        },
-                        text = {
-                            Text(dialogMessage)
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = { message = null }
-                            ) {
-                                Text("OK")
+                                CallScreen(
+                                    callId = callId,
+                                    calleeId = calleeId,
+                                    peerName = peerName,
+                                    isInitiator = isInitiator,
+                                    callType = callType,
+                                    onCallEnded = {
+                                        stopService(Intent(applicationContext, CallForegroundService::class.java))
+                                        navController.popBackStack("contacts", false)
+                                    }
+                                )
                             }
                         }
-                    )
+
+                        // Incoming Call Overlay Dialog
+                        if (incomingCall != null) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                IncomingCallDialog(
+                                    call = incomingCall!!,
+                                    onAccept = {
+                                        val call = incomingCall!!
+                                        incomingCall = null
+                                        coroutineScope.launch {
+                                            FamilyRepository.updateCallStatus(call.callId, "accepted")
+                                            navController.navigate("call/${call.callId}/${call.callerId}/${Uri.encode(call.callerName)}/false/${call.callType}")
+                                        }
+                                    },
+                                    onReject = {
+                                        val call = incomingCall!!
+                                        incomingCall = null
+                                        coroutineScope.launch {
+                                            FamilyRepository.updateCallStatus(call.callId, "rejected")
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
