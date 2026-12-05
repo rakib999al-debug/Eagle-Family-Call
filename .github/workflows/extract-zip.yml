@@ -26,7 +26,13 @@ jobs:
 
           mkdir extracted
           unzip -oq "$ZIP_FILE" -d extracted
+
+          # Preserve existing GitHub Actions workflows
+          rm -rf extracted/.github/workflows
+
+          # Copy the new project files
           cp -a extracted/. .
+
           rm -rf extracted
           rm "$ZIP_FILE"
 
@@ -38,6 +44,6 @@ jobs:
           git add -A
 
           if ! git diff --cached --quiet; then
-            git commit -m "Extract Eagle Family Call project ZIP"
+            git commit -m "Extract upgraded Eagle Family Call project"
             git push
           fi
