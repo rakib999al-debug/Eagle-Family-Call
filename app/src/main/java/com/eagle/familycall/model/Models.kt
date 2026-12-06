@@ -1,3 +1,4 @@
+
 package com.eagle.familycall.model
 
 import com.google.firebase.database.IgnoreExtraProperties
@@ -7,8 +8,9 @@ data class User(
     val uid: String = "",
     val email: String = "",
     val name: String = "",
-    val location: String = "Qatar", // Qatar or Bangladesh
+    val location: String = "Qatar",
     val eagleId: String = "",
+    val approved: Boolean = false,
     val approvalStatus: String = "",
     val avatarBase64: String = "",
     val bio: String = "",
@@ -27,7 +29,7 @@ data class ContactRequest(
     val senderLocation: String = "",
     val receiverId: String = "",
     val receiverName: String = "",
-    val status: String = "pending", // pending, accepted, rejected
+    val status: String = "pending",
     val timestamp: Long = 0L
 )
 
@@ -40,8 +42,8 @@ data class CallModel(
     val calleeId: String = "",
     val calleeName: String = "",
     val calleeLocation: String = "",
-    val callType: String = "audio", // audio or video
-    val status: String = "ringing", // ringing, accepted, rejected, ended, missed, busy
+    val callType: String = "audio",
+    val status: String = "ringing",
     val sdpOffer: String? = null,
     val sdpAnswer: String? = null,
     val timestamp: Long = 0L,
@@ -66,10 +68,10 @@ data class CallHistoryItem(
     val peerName: String = "",
     val peerLocation: String = "",
     val callType: String = "audio",
-    val direction: String = "outgoing", // incoming or outgoing
+    val direction: String = "outgoing",
     val durationSeconds: Int = 0,
     val timestamp: Long = 0L,
-    val status: String = "completed" // completed, missed, rejected
+    val status: String = "completed"
 )
 
 sealed class ProfileLoadState {
@@ -84,6 +86,7 @@ sealed class FamilySearchResult {
         val isAlreadyContact: Boolean,
         val isPendingRequest: Boolean
     ) : FamilySearchResult()
+
     data object NotFound : FamilySearchResult()
     data object CannotAddSelf : FamilySearchResult()
     data object NotApproved : FamilySearchResult()
