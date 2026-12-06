@@ -9,7 +9,7 @@ data class User(
     val name: String = "",
     val location: String = "Qatar", // Qatar or Bangladesh
     val eagleId: String = "",
-    val approved: Boolean = false,
+    val approvalStatus: String = "",
     val avatarBase64: String = "",
     val bio: String = "",
     val createdAt: Long = 0L,
