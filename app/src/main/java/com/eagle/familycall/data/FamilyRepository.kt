@@ -24,9 +24,13 @@ sealed class AuthResultState {
 }
 
 object FamilyRepository {
+
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+
     private val database: FirebaseDatabase by lazy {
-        FirebaseDatabase.getInstance("https://eagle-family-call-default-rtdb.asia-southeast1.firebasedatabase.app")
+        FirebaseDatabase.getInstance(
+            "https://eagle-family-call-default-rtdb.asia-southeast1.firebasedatabase.app"
+        )
     }
 
     const val ADMIN_UID = "MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1"
@@ -39,53 +43,78 @@ object FamilyRepository {
         get() = auth.currentUser?.email
 
     val isAdmin: Boolean
-        get() = currentUserId == ADMIN_UID || currentUserEmail.equals(ADMIN_EMAIL, ignoreCase = true)
+        get() = currentUserId == ADMIN_UID ||
+            currentUserEmail.equals(ADMIN_EMAIL, ignoreCase = true)
 
     fun isAdminUser(user: User?): Boolean {
         if (user == null) return isAdmin
-        return user.uid == ADMIN_UID || user.email.equals(ADMIN_EMAIL, ignoreCase = true)
+
+        return user.uid == ADMIN_UID ||
+            user.email.equals(ADMIN_EMAIL, ignoreCase = true)
     }
 
-    /**
-     * Generates a collision-checked permanent Family ID (EAGLE-XXXXXX).
-     * Never overwrites an existing ID.
-     */
+    private fun isUserApproved(user: User): Boolean {
+        return user.approved ||
+            user.approvalStatus.equals("approved", ignoreCase = true) ||
+            isAdminUser(user)
+    }
+
     private suspend fun allocateUniqueEagleId(uid: String): String {
         repeat(15) {
             val number = Random.nextInt(100000, 999999)
             val candidate = "EAGLE-$number"
-            val ref = database.reference.child("eagle_ids").child(candidate)
+
+            val ref = database.reference
+                .child("eagle_ids")
+                .child(candidate)
+
             val existing = ref.get().await()
+
             if (!existing.exists()) {
                 ref.setValue(uid).await()
                 return candidate
             }
         }
-        // Fallback deterministic unique suffix using uid fragment
+
         val fallback = "EAGLE-${uid.takeLast(6).uppercase()}"
-        database.reference.child("eagle_ids").child(fallback).setValue(uid).await()
+
+        database.reference
+            .child("eagle_ids")
+            .child(fallback)
+            .setValue(uid)
+            .await()
+
         return fallback
     }
 
-    /**
-     * Ensures the currently signed-in user has a complete /users/{uid} node AND a permanent Family ID.
-     * Existing Family IDs are NEVER changed or regenerated.
-     */
     suspend fun ensureCurrentUserProfile(): Result<User> {
         return try {
-            val firebaseUser = auth.currentUser ?: return Result.failure(Exception("Not signed in"))
+            val firebaseUser = auth.currentUser
+                ?: return Result.failure(Exception("Not signed in"))
+
             val uid = firebaseUser.uid
             val email = firebaseUser.email ?: ""
-            val userRef = database.reference.child("users").child(uid)
-            val snapshot = userRef.get().await()
 
+            val userRef = database.reference
+                .child("users")
+                .child(uid)
+
+            val snapshot = userRef.get().await()
             var user = snapshot.getValue(User::class.java)
-            val userIsAdmin = uid == ADMIN_UID || email.equals(ADMIN_EMAIL, ignoreCase = true)
+
+            val userIsAdmin =
+                uid == ADMIN_UID ||
+                email.equals(ADMIN_EMAIL, ignoreCase = true)
 
             if (user == null) {
+
                 val eagleId = allocateUniqueEagleId(uid)
-                val defaultName = firebaseUser.displayName?.takeIf { it.isNotBlank() }
-                    ?: email.substringBefore("@").replaceFirstChar { it.uppercase() }
+
+                val defaultName =
+                    firebaseUser.displayName?.takeIf { it.isNotBlank() }
+                        ?: email.substringBefore("@")
+                            .replaceFirstChar { it.uppercase() }
+
                 val newUser = User(
                     uid = uid,
                     email = email,
@@ -93,67 +122,99 @@ object FamilyRepository {
                     location = "Qatar",
                     eagleId = eagleId,
                     approved = userIsAdmin,
-                    createdAt = firebaseUser.metadata?.creationTimestamp ?: System.currentTimeMillis(),
+                    approvalStatus = if (userIsAdmin) "approved" else "pending",
+                    createdAt = firebaseUser.metadata?.creationTimestamp
+                        ?: System.currentTimeMillis(),
                     online = true,
                     lastSeen = System.currentTimeMillis()
                 )
+
                 userRef.setValue(newUser).await()
                 user = newUser
+
             } else {
+
                 val updates = mutableMapOf<String, Any>()
+
                 var resolvedEagleId = user.eagleId.trim()
+
                 if (resolvedEagleId.isBlank()) {
                     resolvedEagleId = allocateUniqueEagleId(uid)
                     updates["eagleId"] = resolvedEagleId
-                } else {
-                    // Ensure /eagle_ids index exists for legacy accounts without modifying the ID itself
-                    val indexRef = database.reference.child("eagle_ids").child(resolvedEagleId)
-                    val indexSnap = indexRef.get().await()
-                    if (!indexSnap.exists()) {
-                        indexRef.setValue(uid).await()
-                    }
                 }
-                if (user.uid.isBlank()) updates["uid"] = uid
-                if (user.email.isBlank() && email.isNotBlank()) updates["email"] = email
+
+                if (user.uid.isBlank()) {
+                    updates["uid"] = uid
+                }
+
+                if (user.email.isBlank() && email.isNotBlank()) {
+                    updates["email"] = email
+                }
+
                 if (user.createdAt == 0L) {
-                    updates["createdAt"] = firebaseUser.metadata?.creationTimestamp ?: System.currentTimeMillis()
+                    updates["createdAt"] =
+                        firebaseUser.metadata?.creationTimestamp
+                            ?: System.currentTimeMillis()
                 }
-                if (userIsAdmin && !user.approved) {
-                    updates["approved"] = true
-                }
+
                 if (updates.isNotEmpty()) {
                     userRef.updateChildren(updates).await()
                 }
+
                 user = user.copy(
                     uid = uid,
                     email = user.email.ifBlank { email },
                     eagleId = resolvedEagleId,
-                    approved = user.approved || userIsAdmin,
-                    createdAt = if (user.createdAt == 0L) (firebaseUser.metadata?.creationTimestamp ?: System.currentTimeMillis()) else user.createdAt
+                    approved = isUserApproved(user),
+                    createdAt = if (user.createdAt == 0L) {
+                        firebaseUser.metadata?.creationTimestamp
+                            ?: System.currentTimeMillis()
+                    } else {
+                        user.createdAt
+                    }
                 )
             }
 
             syncFcmToken(uid)
+
             Result.success(user)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun signIn(email: String, password: String): AuthResultState {
+    suspend fun signIn(
+        email: String,
+        password: String
+    ): AuthResultState {
         return try {
-            auth.signInWithEmailAndPassword(email.trim(), password).await()
+
+            auth.signInWithEmailAndPassword(
+                email.trim(),
+                password
+            ).await()
+
             val profileResult = ensureCurrentUserProfile()
+
             val user = profileResult.getOrElse {
-                return AuthResultState.Error(it.localizedMessage ?: "Failed to load user profile")
+                return AuthResultState.Error(
+                    it.localizedMessage ?: "Failed to load user profile"
+                )
             }
-            if (!user.approved && !isAdminUser(user)) {
+
+            if (!isUserApproved(user)) {
                 return AuthResultState.PendingApproval(user)
             }
+
             setupPresence(user.uid, true)
+
             AuthResultState.Approved(user)
+
         } catch (e: Exception) {
-            AuthResultState.Error(e.localizedMessage ?: "Sign in failed")
+            AuthResultState.Error(
+                e.localizedMessage ?: "Sign in failed"
+            )
         }
     }
 
@@ -164,13 +225,23 @@ object FamilyRepository {
         location: String
     ): AuthResultState {
         return try {
+
             val cleanEmail = email.trim()
             val cleanName = name.trim()
-            val result = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
-            val uid = result.user?.uid ?: return AuthResultState.Error("Registration failed")
+
+            val result = auth.createUserWithEmailAndPassword(
+                cleanEmail,
+                password
+            ).await()
+
+            val uid = result.user?.uid
+                ?: return AuthResultState.Error("Registration failed")
 
             val eagleId = allocateUniqueEagleId(uid)
-            val userIsAdmin = uid == ADMIN_UID || cleanEmail.equals(ADMIN_EMAIL, ignoreCase = true)
+
+            val userIsAdmin =
+                uid == ADMIN_UID ||
+                cleanEmail.equals(ADMIN_EMAIL, ignoreCase = true)
 
             val newUser = User(
                 uid = uid,
@@ -179,12 +250,18 @@ object FamilyRepository {
                 location = location,
                 eagleId = eagleId,
                 approved = userIsAdmin,
+                approvalStatus = if (userIsAdmin) "approved" else "pending",
                 createdAt = System.currentTimeMillis(),
                 online = userIsAdmin,
                 lastSeen = System.currentTimeMillis()
             )
 
-            database.reference.child("users").child(uid).setValue(newUser).await()
+            database.reference
+                .child("users")
+                .child(uid)
+                .setValue(newUser)
+                .await()
+
             syncFcmToken(uid)
 
             if (!userIsAdmin) {
@@ -193,8 +270,11 @@ object FamilyRepository {
                 setupPresence(uid, true)
                 AuthResultState.Approved(newUser)
             }
+
         } catch (e: Exception) {
-            AuthResultState.Error(e.localizedMessage ?: "Registration failed")
+            AuthResultState.Error(
+                e.localizedMessage ?: "Registration failed"
+            )
         }
     }
 
@@ -209,103 +289,179 @@ object FamilyRepository {
 
     fun signOut() {
         val uid = currentUserId
+
         if (uid != null) {
-            database.reference.child("users").child(uid).updateChildren(
-                mapOf(
-                    "online" to false,
-                    "lastSeen" to ServerValue.TIMESTAMP
+            database.reference
+                .child("users")
+                .child(uid)
+                .updateChildren(
+                    mapOf(
+                        "online" to false,
+                        "lastSeen" to ServerValue.TIMESTAMP
+                    )
                 )
-            )
         }
+
         auth.signOut()
     }
 
     fun setupPresence(uid: String, showOnline: Boolean) {
-        val userRef = database.reference.child("users").child(uid)
-        val connectedRef = database.reference.child(".info/connected")
-        connectedRef.addListenerForSingleValueEvent(object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                val connected = snapshot.getValue(Boolean::class.java) ?: false
-                if (connected) {
-                    userRef.child("online").onDisconnect().setValue(false)
-                    userRef.child("lastSeen").onDisconnect().setValue(ServerValue.TIMESTAMP)
-                    userRef.child("online").setValue(showOnline)
-                    userRef.child("lastSeen").setValue(ServerValue.TIMESTAMP)
+        val userRef = database.reference
+            .child("users")
+            .child(uid)
+
+        val connectedRef = database.reference
+            .child(".info/connected")
+
+        connectedRef.addListenerForSingleValueEvent(
+            object : ValueEventListener {
+
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val connected =
+                        snapshot.getValue(Boolean::class.java) ?: false
+
+                    if (connected) {
+                        userRef.child("online")
+                            .onDisconnect()
+                            .setValue(false)
+
+                        userRef.child("lastSeen")
+                            .onDisconnect()
+                            .setValue(ServerValue.TIMESTAMP)
+
+                        userRef.child("online")
+                            .setValue(showOnline)
+
+                        userRef.child("lastSeen")
+                            .setValue(ServerValue.TIMESTAMP)
+                    }
                 }
+
+                override fun onCancelled(error: DatabaseError) {}
             }
-            override fun onCancelled(error: DatabaseError) {}
-        })
+        )
     }
 
     fun setOnlineVisibility(uid: String, visible: Boolean) {
-        database.reference.child("users").child(uid).child("online").setValue(visible)
+        database.reference
+            .child("users")
+            .child(uid)
+            .child("online")
+            .setValue(visible)
     }
 
     fun syncFcmToken(uid: String) {
         try {
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                if (!token.isNullOrBlank()) {
-                    database.reference.child("users").child(uid).child("fcmToken").setValue(token)
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+
+                    if (!token.isNullOrBlank()) {
+                        database.reference
+                            .child("users")
+                            .child(uid)
+                            .child("fcmToken")
+                            .setValue(token)
+                    }
                 }
-            }
         } catch (_: Exception) {
         }
     }
 
     fun saveFcmTokenDirect(token: String) {
         val uid = currentUserId ?: return
-        database.reference.child("users").child(uid).child("fcmToken").setValue(token)
+
+        database.reference
+            .child("users")
+            .child(uid)
+            .child("fcmToken")
+            .setValue(token)
     }
 
-    fun observeCurrentUserProfile(uid: String): Flow<ProfileLoadState> = callbackFlow {
-        val ref = database.reference.child("users").child(uid)
+    fun observeCurrentUserProfile(
+        uid: String
+    ): Flow<ProfileLoadState> = callbackFlow {
+
+        val ref = database.reference
+            .child("users")
+            .child(uid)
+
         val listener = object : ValueEventListener {
+
             override fun onDataChange(snapshot: DataSnapshot) {
                 val user = snapshot.getValue(User::class.java)
+
                 if (user != null && user.eagleId.isNotBlank()) {
                     trySend(ProfileLoadState.Ready(user))
                 } else {
-                    trySend(ProfileLoadState.Error("Profile incomplete"))
+                    trySend(
+                        ProfileLoadState.Error("Profile incomplete")
+                    )
                 }
             }
+
             override fun onCancelled(error: DatabaseError) {
                 trySend(ProfileLoadState.Error(error.message))
             }
         }
+
         ref.addValueEventListener(listener)
-        awaitClose { ref.removeEventListener(listener) }
+
+        awaitClose {
+            ref.removeEventListener(listener)
+        }
     }
 
-    suspend fun updateProfile(name: String, location: String, bio: String): Result<Unit> {
+    suspend fun updateProfile(
+        name: String,
+        location: String,
+        bio: String
+    ): Result<Unit> {
         return try {
-            val uid = currentUserId ?: return Result.failure(Exception("Not authenticated"))
+
+            val uid = currentUserId
+                ?: return Result.failure(Exception("Not authenticated"))
+
             val updates = mapOf(
                 "name" to name.trim(),
                 "location" to location,
                 "bio" to bio.trim()
             )
-            database.reference.child("users").child(uid).updateChildren(updates).await()
+
+            database.reference
+                .child("users")
+                .child(uid)
+                .updateChildren(updates)
+                .await()
+
             Result.success(Unit)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun updateAvatarBase64(avatarBase64: String): Result<Unit> {
+    suspend fun updateAvatarBase64(
+        avatarBase64: String
+    ): Result<Unit> {
         return try {
-            val uid = currentUserId ?: return Result.failure(Exception("Not authenticated"))
-            database.reference.child("users").child(uid).child("avatarBase64").setValue(avatarBase64).await()
+
+            val uid = currentUserId
+                ?: return Result.failure(Exception("Not authenticated"))
+
+            database.reference
+                .child("users")
+                .child(uid)
+                .child("avatarBase64")
+                .setValue(avatarBase64)
+                .await()
+
             Result.success(Unit)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
-
-    /**
-     * Observes the authenticated user's approved family contacts (/users/{uid}/contacts)
-     * and resolves live User profiles for each contact.
-     */
-    fun getMyContactsFlow(uid: String): Flow<List<User>> = callbackFlow {
+        fun getMyContactsFlow(uid: String): Flow<List<User>> = callbackFlow {
         val contactsRef = database.reference.child("users").child(uid).child("contacts")
         val usersRef = database.reference.child("users")
         val contactIds = mutableSetOf<String>()
@@ -313,8 +469,9 @@ object FamilyRepository {
 
         fun emitContacts() {
             val resolved = contactIds.mapNotNull { id -> allUsersMap[id] }
-                .filter { it.approved && it.uid != uid }
+                .filter { isUserApproved(it) && it.uid != uid }
                 .sortedWith(compareByDescending<User> { it.online }.thenBy { it.name.lowercase() })
+
             trySend(resolved)
         }
 
@@ -328,6 +485,7 @@ object FamilyRepository {
                 }
                 emitContacts()
             }
+
             override fun onCancelled(error: DatabaseError) {}
         }
 
@@ -342,11 +500,13 @@ object FamilyRepository {
                 }
                 emitContacts()
             }
+
             override fun onCancelled(error: DatabaseError) {}
         }
 
         contactsRef.addValueEventListener(contactsListener)
         usersRef.addValueEventListener(usersListener)
+
         awaitClose {
             contactsRef.removeEventListener(contactsListener)
             usersRef.removeEventListener(usersListener)
@@ -360,60 +520,82 @@ object FamilyRepository {
 
     fun getAllApprovedUsersFlow(currentUid: String): Flow<List<User>> = callbackFlow {
         val ref = database.reference.child("users")
+
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val list = mutableListOf<User>()
+
                 for (child in snapshot.children) {
                     val user = child.getValue(User::class.java)
-                    if (user != null && user.uid != currentUid && user.approved) {
+
+                    if (user != null && user.uid != currentUid && isUserApproved(user)) {
                         list.add(user)
                     }
                 }
-                trySend(list.sortedWith(compareByDescending<User> { it.online }.thenBy { it.name.lowercase() }))
+
+                trySend(
+                    list.sortedWith(
+                        compareByDescending<User> { it.online }
+                            .thenBy { it.name.lowercase() }
+                    )
+                )
             }
+
             override fun onCancelled(error: DatabaseError) {
                 trySend(emptyList())
             }
         }
+
         ref.addValueEventListener(listener)
         awaitClose { ref.removeEventListener(listener) }
     }
 
     fun getPendingUsersFlow(): Flow<List<User>> = callbackFlow {
         val ref = database.reference.child("users")
+
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val list = mutableListOf<User>()
+
                 for (child in snapshot.children) {
                     val user = child.getValue(User::class.java)
-                    if (user != null && !user.approved) {
+
+                    if (user != null && !isUserApproved(user)) {
                         list.add(user)
                     }
                 }
+
                 trySend(list.sortedByDescending { it.createdAt })
             }
-            override fun onCancelled(error: DatabaseError) {
-                trySend(emptyList())
-            }
+
+            override fun onCancelled(error: DatabaseError) {}
         }
+
         ref.addValueEventListener(listener)
         awaitClose { ref.removeEventListener(listener) }
     }
 
     suspend fun approveUser(uid: String): Result<Unit> = try {
-        database.reference.child("users").child(uid).child("approved").setValue(true).await()
+        database.reference
+            .child("users")
+            .child(uid)
+            .child("approvalStatus")
+            .setValue("approved")
+            .await()
+
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
     }
 
     suspend fun rejectUser(uid: String): Result<Unit> = try {
-        val userSnap = database.reference.child("users").child(uid).get().await()
-        val eagleId = userSnap.child("eagleId").getValue(String::class.java)
-        if (!eagleId.isNullOrBlank()) {
-            database.reference.child("eagle_ids").child(eagleId).removeValue().await()
-        }
-        database.reference.child("users").child(uid).removeValue().await()
+        database.reference
+            .child("users")
+            .child(uid)
+            .child("approvalStatus")
+            .setValue("rejected")
+            .await()
+
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
@@ -421,26 +603,61 @@ object FamilyRepository {
 
     suspend fun searchFamilyByEagleId(rawEagleId: String): FamilySearchResult {
         return try {
-            val uid = currentUserId ?: return FamilySearchResult.Error("Not authenticated")
+            val uid = currentUserId
+                ?: return FamilySearchResult.Error("Not authenticated")
+
             val normalizedId = rawEagleId.trim().uppercase()
-            if (normalizedId.isBlank()) return FamilySearchResult.NotFound
 
-            val indexSnap = database.reference.child("eagle_ids").child(normalizedId).get().await()
-            if (!indexSnap.exists()) return FamilySearchResult.NotFound
+            if (normalizedId.isBlank()) {
+                return FamilySearchResult.NotFound
+            }
 
-            val targetUid = indexSnap.getValue(String::class.java) ?: return FamilySearchResult.NotFound
-            if (targetUid == uid) return FamilySearchResult.CannotAddSelf
+            val indexSnap = database.reference
+                .child("eagle_ids")
+                .child(normalizedId)
+                .get()
+                .await()
 
-            val targetUserSnap = database.reference.child("users").child(targetUid).get().await()
-            val targetUser = targetUserSnap.getValue(User::class.java) ?: return FamilySearchResult.NotFound
-            if (!targetUser.approved) return FamilySearchResult.NotApproved
+            if (!indexSnap.exists()) {
+                return FamilySearchResult.NotFound
+            }
 
-            val alreadyContact = database.reference.child("users").child(uid)
-                .child("contacts").child(targetUid).get().await()
+            val targetUid = indexSnap.getValue(String::class.java)
+                ?: return FamilySearchResult.NotFound
+
+            if (targetUid == uid) {
+                return FamilySearchResult.CannotAddSelf
+            }
+
+            val targetUserSnap = database.reference
+                .child("users")
+                .child(targetUid)
+                .get()
+                .await()
+
+            val targetUser = targetUserSnap.getValue(User::class.java)
+                ?: return FamilySearchResult.NotFound
+
+            if (!isUserApproved(targetUser)) {
+                return FamilySearchResult.NotApproved
+            }
+
+            val alreadyContact = database.reference
+                .child("users")
+                .child(uid)
+                .child("contacts")
+                .child(targetUid)
+                .get()
+                .await()
                 .getValue(Boolean::class.java) == true
 
-            val existingReqs = database.reference.child("contact_requests")
-                .orderByChild("senderId").equalTo(uid).get().await()
+            val existingReqs = database.reference
+                .child("contact_requests")
+                .orderByChild("senderId")
+                .equalTo(uid)
+                .get()
+                .await()
+
             val hasPending = existingReqs.children.any { snap ->
                 val req = snap.getValue(ContactRequest::class.java)
                 req != null && req.receiverId == targetUid && req.status == "pending"
@@ -451,6 +668,7 @@ object FamilyRepository {
                 isAlreadyContact = alreadyContact,
                 isPendingRequest = hasPending
             )
+
         } catch (e: Exception) {
             FamilySearchResult.Error(e.localizedMessage ?: "Search failed")
         }
@@ -458,44 +676,80 @@ object FamilyRepository {
 
     suspend fun sendContactRequest(targetUser: User): Result<Unit> {
         return try {
-            val uid = currentUserId ?: return Result.failure(Exception("Not authenticated"))
-            if (targetUser.uid == uid) return Result.failure(Exception("Cannot add yourself"))
-            if (!targetUser.approved) return Result.failure(Exception("Member is not yet approved"))
+            val uid = currentUserId
+                ?: return Result.failure(Exception("Not authenticated"))
 
-            val alreadyContact = database.reference.child("users").child(uid)
-                .child("contacts").child(targetUser.uid).get().await()
-                .getValue(Boolean::class.java) == true
-            if (alreadyContact) {
-                return Result.failure(Exception("${targetUser.name} is already in your contacts"))
+            if (targetUser.uid == uid) {
+                return Result.failure(Exception("Cannot add yourself"))
             }
 
-            // Prevent duplicate pending requests in either direction
-            val outgoingSnap = database.reference.child("contact_requests")
-                .orderByChild("senderId").equalTo(uid).get().await()
+            if (!isUserApproved(targetUser)) {
+                return Result.failure(Exception("Member is not yet approved"))
+            }
+
+            val alreadyContact = database.reference
+                .child("users")
+                .child(uid)
+                .child("contacts")
+                .child(targetUser.uid)
+                .get()
+                .await()
+                .getValue(Boolean::class.java) == true
+
+            if (alreadyContact) {
+                return Result.failure(
+                    Exception("${targetUser.name} is already in your contacts")
+                )
+            }
+
+            val outgoingSnap = database.reference
+                .child("contact_requests")
+                .orderByChild("senderId")
+                .equalTo(uid)
+                .get()
+                .await()
+
             val duplicateOutgoing = outgoingSnap.children.any { snap ->
                 val req = snap.getValue(ContactRequest::class.java)
                 req != null && req.receiverId == targetUser.uid && req.status == "pending"
             }
+
             if (duplicateOutgoing) {
                 return Result.failure(Exception("Contact request already sent"))
             }
 
-            val incomingSnap = database.reference.child("contact_requests")
-                .orderByChild("receiverId").equalTo(uid).get().await()
+            val incomingSnap = database.reference
+                .child("contact_requests")
+                .orderByChild("receiverId")
+                .equalTo(uid)
+                .get()
+                .await()
+
             val duplicateIncoming = incomingSnap.children.any { snap ->
                 val req = snap.getValue(ContactRequest::class.java)
                 req != null && req.senderId == targetUser.uid && req.status == "pending"
             }
+
             if (duplicateIncoming) {
-                return Result.failure(Exception("${targetUser.name} has already sent you a request"))
+                return Result.failure(
+                    Exception("${targetUser.name} has already sent you a request")
+                )
             }
 
-            val currentUserSnap = database.reference.child("users").child(uid).get().await()
+            val currentUserSnap = database.reference
+                .child("users")
+                .child(uid)
+                .get()
+                .await()
+
             val currentUser = currentUserSnap.getValue(User::class.java)
                 ?: return Result.failure(Exception("Current user profile not found"))
 
-            val requestId = database.reference.child("contact_requests").push().key
-                ?: System.currentTimeMillis().toString()
+            val requestId = database.reference
+                .child("contact_requests")
+                .push()
+                .key ?: System.currentTimeMillis().toString()
+
             val request = ContactRequest(
                 requestId = requestId,
                 senderId = uid,
@@ -507,8 +761,15 @@ object FamilyRepository {
                 status = "pending",
                 timestamp = System.currentTimeMillis()
             )
-            database.reference.child("contact_requests").child(requestId).setValue(request).await()
+
+            database.reference
+                .child("contact_requests")
+                .child(requestId)
+                .setValue(request)
+                .await()
+
             Result.success(Unit)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -517,14 +778,26 @@ object FamilyRepository {
     suspend fun sendContactRequest(targetEagleId: String): Result<Unit> {
         return when (val result = searchFamilyByEagleId(targetEagleId)) {
             is FamilySearchResult.Found -> when {
-                result.isAlreadyContact -> Result.failure(Exception("${result.user.name} is already in your contacts"))
-                result.isPendingRequest -> Result.failure(Exception("Contact request already sent"))
+                result.isAlreadyContact ->
+                    Result.failure(Exception("${result.user.name} is already in your contacts"))
+
+                result.isPendingRequest ->
+                    Result.failure(Exception("Contact request already sent"))
+
                 else -> sendContactRequest(result.user)
             }
-            FamilySearchResult.NotFound -> Result.failure(Exception("Eagle ID not found"))
-            FamilySearchResult.CannotAddSelf -> Result.failure(Exception("Cannot add yourself"))
-            FamilySearchResult.NotApproved -> Result.failure(Exception("Member is not yet approved"))
-            is FamilySearchResult.Error -> Result.failure(Exception(result.message))
+
+            FamilySearchResult.NotFound ->
+                Result.failure(Exception("Eagle ID not found"))
+
+            FamilySearchResult.CannotAddSelf ->
+                Result.failure(Exception("Cannot add yourself"))
+
+            FamilySearchResult.NotApproved ->
+                Result.failure(Exception("Member is not yet approved"))
+
+            is FamilySearchResult.Error ->
+                Result.failure(Exception(result.message))
         }
     }
 
@@ -534,48 +807,104 @@ object FamilyRepository {
     }
 
     fun getIncomingContactRequestsFlow(uid: String): Flow<List<ContactRequest>> = callbackFlow {
-        val query = database.reference.child("contact_requests").orderByChild("receiverId").equalTo(uid)
+        val query = database.reference
+            .child("contact_requests")
+            .orderByChild("receiverId")
+            .equalTo(uid)
+
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val list = mutableListOf<ContactRequest>()
+
                 for (child in snapshot.children) {
                     val req = child.getValue(ContactRequest::class.java)
+
                     if (req != null && req.status == "pending") {
                         list.add(req)
                     }
                 }
+
                 trySend(list.sortedByDescending { it.timestamp })
             }
+
             override fun onCancelled(error: DatabaseError) {
                 trySend(emptyList())
             }
         }
+
         query.addValueEventListener(listener)
         awaitClose { query.removeEventListener(listener) }
     }
 
     suspend fun acceptContactRequest(request: ContactRequest): Result<Unit> = try {
-        val uid = currentUserId ?: return Result.failure(Exception("Not authenticated"))
-        database.reference.child("contact_requests").child(request.requestId).child("status").setValue("accepted").await()
-        database.reference.child("users").child(uid).child("contacts").child(request.senderId).setValue(true).await()
-        database.reference.child("users").child(request.senderId).child("contacts").child(uid).setValue(true).await()
+        val uid = currentUserId
+            ?: return Result.failure(Exception("Not authenticated"))
+
+        database.reference
+            .child("contact_requests")
+            .child(request.requestId)
+            .child("status")
+            .setValue("accepted")
+            .await()
+
+        database.reference
+            .child("users")
+            .child(uid)
+            .child("contacts")
+            .child(request.senderId)
+            .setValue(true)
+            .await()
+
+        database.reference
+            .child("users")
+            .child(request.senderId)
+            .child("contacts")
+            .child(uid)
+            .setValue(true)
+            .await()
+
         Result.success(Unit)
+
     } catch (e: Exception) {
         Result.failure(e)
     }
 
     suspend fun rejectContactRequest(requestId: String): Result<Unit> = try {
-        database.reference.child("contact_requests").child(requestId).child("status").setValue("rejected").await()
+        database.reference
+            .child("contact_requests")
+            .child(requestId)
+            .child("status")
+            .setValue("rejected")
+            .await()
+
         Result.success(Unit)
+
     } catch (e: Exception) {
         Result.failure(e)
     }
 
     suspend fun removeContact(peerUid: String): Result<Unit> = try {
-        val uid = currentUserId ?: return Result.failure(Exception("Not authenticated"))
-        database.reference.child("users").child(uid).child("contacts").child(peerUid).removeValue().await()
-        database.reference.child("users").child(peerUid).child("contacts").child(uid).removeValue().await()
+        val uid = currentUserId
+            ?: return Result.failure(Exception("Not authenticated"))
+
+        database.reference
+            .child("users")
+            .child(uid)
+            .child("contacts")
+            .child(peerUid)
+            .removeValue()
+            .await()
+
+        database.reference
+            .child("users")
+            .child(peerUid)
+            .child("contacts")
+            .child(uid)
+            .removeValue()
+            .await()
+
         Result.success(Unit)
+
     } catch (e: Exception) {
         Result.failure(e)
     }
@@ -589,14 +918,27 @@ object FamilyRepository {
         callType: String
     ): Result<String> {
         return try {
-            val callerUid = currentUserId ?: return Result.failure(Exception("Not authenticated"))
-            val callerSnap = database.reference.child("users").child(callerUid).get().await()
+            val callerUid = currentUserId
+                ?: return Result.failure(Exception("Not authenticated"))
+
+            val callerSnap = database.reference
+                .child("users")
+                .child(callerUid)
+                .get()
+                .await()
+
             val caller = callerSnap.getValue(User::class.java)
-            val callerName = caller?.name?.ifBlank { caller.email } ?: (currentUserEmail ?: "Family Member")
+
+            val callerName = caller?.name?.ifBlank { caller.email }
+                ?: (currentUserEmail ?: "Family Member")
+
             val callerLocation = caller?.location ?: "Qatar"
 
-            val callId = database.reference.child("calls").push().key
-                ?: System.currentTimeMillis().toString()
+            val callId = database.reference
+                .child("calls")
+                .push()
+                .key ?: System.currentTimeMillis().toString()
+
             val now = System.currentTimeMillis()
 
             val call = CallModel(
@@ -622,113 +964,223 @@ object FamilyRepository {
                 timestamp = now
             )
 
-            database.reference.child("calls").child(callId).setValue(call).await()
-            database.reference.child("incoming_calls").child(calleeId).child(callId).setValue(indexEntry).await()
+            database.reference
+                .child("calls")
+                .child(callId)
+                .setValue(call)
+                .await()
+
+            database.reference
+                .child("incoming_calls")
+                .child(calleeId)
+                .child(callId)
+                .setValue(indexEntry)
+                .await()
+
             Result.success(callId)
+
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
     fun observeIncomingCalls(userId: String): Flow<IncomingCallIndex?> = callbackFlow {
-        val ref = database.reference.child("incoming_calls").child(userId)
+        val ref = database.reference
+            .child("incoming_calls")
+            .child(userId)
+
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val now = System.currentTimeMillis()
                 var activeIncoming: IncomingCallIndex? = null
+
                 for (child in snapshot.children) {
                     val item = child.getValue(IncomingCallIndex::class.java)
-                    // Only surface calls ringing within the last 75 seconds
-                    if (item != null && item.status == "ringing" && (now - item.timestamp) < 75_000L) {
+
+                    if (item != null &&
+                        item.status == "ringing" &&
+                        (now - item.timestamp) < 75_000L
+                    ) {
                         activeIncoming = item
                         break
                     }
                 }
+
                 trySend(activeIncoming)
             }
+
             override fun onCancelled(error: DatabaseError) {
                 trySend(null)
             }
         }
+
         ref.addValueEventListener(listener)
         awaitClose { ref.removeEventListener(listener) }
     }
 
     fun observeCallStatus(callId: String): Flow<CallModel?> = callbackFlow {
         val ref = database.reference.child("calls").child(callId)
+
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 trySend(snapshot.getValue(CallModel::class.java))
             }
+
             override fun onCancelled(error: DatabaseError) {
                 trySend(null)
             }
         }
+
         ref.addValueEventListener(listener)
         awaitClose { ref.removeEventListener(listener) }
     }
 
     suspend fun getCallOnce(callId: String): CallModel? {
         return try {
-            database.reference.child("calls").child(callId).get().await().getValue(CallModel::class.java)
+            database.reference
+                .child("calls")
+                .child(callId)
+                .get()
+                .await()
+                .getValue(CallModel::class.java)
         } catch (_: Exception) {
             null
         }
     }
 
-    suspend fun updateCallStatus(callId: String, status: String, calleeId: String? = null) {
+    suspend fun updateCallStatus(
+        callId: String,
+        status: String,
+        calleeId: String? = null
+    ) {
         try {
             val updates = mutableMapOf<String, Any>("status" to status)
+
             if (status in listOf("ended", "rejected", "missed", "busy")) {
                 updates["endedAt"] = System.currentTimeMillis()
             }
-            database.reference.child("calls").child(callId).updateChildren(updates).await()
+
+            database.reference
+                .child("calls")
+                .child(callId)
+                .updateChildren(updates)
+                .await()
+
             val targetCalleeId = calleeId ?: getCallOnce(callId)?.calleeId
+
             if (!targetCalleeId.isNullOrBlank()) {
                 if (status == "ringing") {
-                    database.reference.child("incoming_calls").child(targetCalleeId).child(callId).child("status").setValue(status).await()
+                    database.reference
+                        .child("incoming_calls")
+                        .child(targetCalleeId)
+                        .child(callId)
+                        .child("status")
+                        .setValue(status)
+                        .await()
                 } else {
-                    database.reference.child("incoming_calls").child(targetCalleeId).child(callId).removeValue().await()
+                    database.reference
+                        .child("incoming_calls")
+                        .child(targetCalleeId)
+                        .child(callId)
+                        .removeValue()
+                        .await()
                 }
             }
+
         } catch (_: Exception) {
         }
     }
 
     suspend fun saveSdpOffer(callId: String, sdp: String) {
-        database.reference.child("calls").child(callId).child("sdpOffer").setValue(sdp).await()
+        database.reference
+            .child("calls")
+            .child(callId)
+            .child("sdpOffer")
+            .setValue(sdp)
+            .await()
     }
 
     suspend fun saveSdpAnswer(callId: String, sdp: String) {
-        database.reference.child("calls").child(callId).child("sdpAnswer").setValue(sdp).await()
+        database.reference
+            .child("calls")
+            .child(callId)
+            .child("sdpAnswer")
+            .setValue(sdp)
+            .await()
     }
 
-    fun sendIceCandidate(callId: String, isCaller: Boolean, sdpMid: String, sdpMLineIndex: Int, sdp: String) {
+    fun sendIceCandidate(
+        callId: String,
+        isCaller: Boolean,
+        sdpMid: String,
+        sdpMLineIndex: Int,
+        sdp: String
+    ) {
         val map = mapOf(
             "sdpMid" to sdpMid,
             "sdpMLineIndex" to sdpMLineIndex,
             "sdp" to sdp
         )
+
         val role = if (isCaller) "callerCandidates" else "calleeCandidates"
-        database.reference.child("calls").child(callId).child(role).push().setValue(map)
+
+        database.reference
+            .child("calls")
+            .child(callId)
+            .child(role)
+            .push()
+            .setValue(map)
     }
 
-    fun observeIceCandidates(callId: String, isCaller: Boolean): Flow<org.webrtc.IceCandidate> = callbackFlow {
+    fun observeIceCandidates(
+        callId: String,
+        isCaller: Boolean
+    ): Flow<org.webrtc.IceCandidate> = callbackFlow {
+
         val role = if (isCaller) "calleeCandidates" else "callerCandidates"
-        val ref = database.reference.child("calls").child(callId).child(role)
+
+        val ref = database.reference
+            .child("calls")
+            .child(callId)
+            .child(role)
+
         val listener = object : ChildEventListener {
-            override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
+
+            override fun onChildAdded(
+                snapshot: DataSnapshot,
+                previousChildName: String?
+            ) {
                 val map = snapshot.value as? Map<*, *> ?: return
+
                 val sdpMid = map["sdpMid"] as? String ?: ""
-                val sdpMLineIndex = (map["sdpMLineIndex"] as? Long)?.toInt() ?: 0
+                val sdpMLineIndex =
+                    (map["sdpMLineIndex"] as? Long)?.toInt() ?: 0
                 val sdp = map["sdp"] as? String ?: ""
-                trySend(org.webrtc.IceCandidate(sdpMid, sdpMLineIndex, sdp))
+
+                trySend(
+                    org.webrtc.IceCandidate(
+                        sdpMid,
+                        sdpMLineIndex,
+                        sdp
+                    )
+                )
             }
-            override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
+
+            override fun onChildChanged(
+                snapshot: DataSnapshot,
+                previousChildName: String?
+            ) {}
+
             override fun onChildRemoved(snapshot: DataSnapshot) {}
-            override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
+
+            override fun onChildMoved(
+                snapshot: DataSnapshot,
+                previousChildName: String?
+            ) {}
+
             override fun onCancelled(error: DatabaseError) {}
         }
+
         ref.addChildEventListener(listener)
         awaitClose { ref.removeEventListener(listener) }
     }
@@ -744,6 +1196,7 @@ object FamilyRepository {
         status: String
     ) {
         val uid = currentUserId ?: return
+
         val item = CallHistoryItem(
             id = callId,
             peerId = peerId,
@@ -755,27 +1208,44 @@ object FamilyRepository {
             timestamp = System.currentTimeMillis(),
             status = status
         )
+
         try {
-            database.reference.child("call_history").child(uid).child(callId).setValue(item).await()
+            database.reference
+                .child("call_history")
+                .child(uid)
+                .child(callId)
+                .setValue(item)
+                .await()
         } catch (_: Exception) {
         }
     }
 
     fun getCallHistoryFlow(uid: String): Flow<List<CallHistoryItem>> = callbackFlow {
-        val ref = database.reference.child("call_history").child(uid).orderByChild("timestamp").limitToLast(50)
+        val ref = database.reference
+            .child("call_history")
+            .child(uid)
+            .orderByChild("timestamp")
+            .limitToLast(50)
+
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val list = mutableListOf<CallHistoryItem>()
+
                 for (child in snapshot.children) {
                     val item = child.getValue(CallHistoryItem::class.java)
-                    if (item != null) list.add(item)
+                    if (item != null) {
+                        list.add(item)
+                    }
                 }
+
                 trySend(list.sortedByDescending { it.timestamp })
             }
+
             override fun onCancelled(error: DatabaseError) {
                 trySend(emptyList())
             }
         }
+
         ref.addValueEventListener(listener)
         awaitClose { ref.removeEventListener(listener) }
     }
