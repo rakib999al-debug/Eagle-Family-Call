@@ -1,3 +1,4 @@
+
 package com.eagle.familycall.data
 
 import com.eagle.familycall.model.CallHistoryItem
@@ -189,7 +190,6 @@ object FamilyRepository {
         password: String
     ): AuthResultState {
         return try {
-
             auth.signInWithEmailAndPassword(
                 email.trim(),
                 password
@@ -225,7 +225,6 @@ object FamilyRepository {
         location: String
     ): AuthResultState {
         return try {
-
             val cleanEmail = email.trim()
             val cleanName = name.trim()
 
@@ -315,7 +314,6 @@ object FamilyRepository {
 
         connectedRef.addListenerForSingleValueEvent(
             object : ValueEventListener {
-
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val connected =
                         snapshot.getValue(Boolean::class.java) ?: false
@@ -354,7 +352,6 @@ object FamilyRepository {
         try {
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { token ->
-
                     if (!token.isNullOrBlank()) {
                         database.reference
                             .child("users")
@@ -386,7 +383,6 @@ object FamilyRepository {
             .child(uid)
 
         val listener = object : ValueEventListener {
-
             override fun onDataChange(snapshot: DataSnapshot) {
                 val user = snapshot.getValue(User::class.java)
 
@@ -417,7 +413,6 @@ object FamilyRepository {
         bio: String
     ): Result<Unit> {
         return try {
-
             val uid = currentUserId
                 ?: return Result.failure(Exception("Not authenticated"))
 
@@ -444,7 +439,6 @@ object FamilyRepository {
         avatarBase64: String
     ): Result<Unit> {
         return try {
-
             val uid = currentUserId
                 ?: return Result.failure(Exception("Not authenticated"))
 
@@ -461,7 +455,8 @@ object FamilyRepository {
             Result.failure(e)
         }
     }
-        fun getMyContactsFlow(uid: String): Flow<List<User>> = callbackFlow {
+
+    fun getMyContactsFlow(uid: String): Flow<List<User>> = callbackFlow {
         val contactsRef = database.reference.child("users").child(uid).child("contacts")
         val usersRef = database.reference.child("users")
         val contactIds = mutableSetOf<String>()
@@ -1145,7 +1140,6 @@ object FamilyRepository {
             .child(role)
 
         val listener = object : ChildEventListener {
-
             override fun onChildAdded(
                 snapshot: DataSnapshot,
                 previousChildName: String?
