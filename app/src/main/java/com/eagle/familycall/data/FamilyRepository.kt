@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
-import kotlin.random.Random
+import java.security.SecureRandom
 
 sealed class AuthResultState {
     data class Approved(val user: User) : AuthResultState()
@@ -36,6 +36,11 @@ object FamilyRepository {
 
     const val ADMIN_UID = "MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1"
     const val ADMIN_EMAIL = "mbshawon666@gmail.com"
+
+    private val eagleIdCharacters =
+        "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    private val secureRandom = SecureRandom()
 
     val currentUserId: String?
         get() = auth.currentUser?.uid
@@ -60,32 +65,40 @@ object FamilyRepository {
             isAdminUser(user)
     }
 
+    private fun generateEagleId(): String {
+        val code = buildString {
+            repeat(12) {
+                append(
+                    eagleIdCharacters[
+                        secureRandom.nextInt(eagleIdCharacters.length)
+                    ]
+                )
+            }
+        }
+
+        return "EAGLE-$code"
+    }
+
     private suspend fun allocateUniqueEagleId(uid: String): String {
-        repeat(15) {
-            val number = Random.nextInt(100000, 999999)
-            val candidate = "EAGLE-$number"
+        repeat(10) {
+            val candidate = generateEagleId()
 
             val ref = database.reference
                 .child("eagle_ids")
                 .child(candidate)
 
-            val existing = ref.get().await()
-
-            if (!existing.exists()) {
+            val result = runCatching {
                 ref.setValue(uid).await()
+            }
+
+            if (result.isSuccess) {
                 return candidate
             }
         }
 
-        val fallback = "EAGLE-${uid.takeLast(6).uppercase()}"
-
-        database.reference
-            .child("eagle_ids")
-            .child(fallback)
-            .setValue(uid)
-            .await()
-
-        return fallback
+        throw Exception(
+            "Unable to create a unique Eagle ID. Please try again."
+        )
     }
 
     suspend fun ensureCurrentUserProfile(): Result<User> {
@@ -457,7 +470,11 @@ object FamilyRepository {
     }
 
     fun getMyContactsFlow(uid: String): Flow<List<User>> = callbackFlow {
-        val contactsRef = database.reference.child("users").child(uid).child("contacts")
+        val contactsRef = database.reference
+            .child("users")
+            .child(uid)
+            .child("contacts")
+
         val usersRef = database.reference.child("users")
         val contactIds = mutableSetOf<String>()
         val allUsersMap = mutableMapOf<String, User>()
@@ -465,7 +482,10 @@ object FamilyRepository {
         fun emitContacts() {
             val resolved = contactIds.mapNotNull { id -> allUsersMap[id] }
                 .filter { isUserApproved(it) && it.uid != uid }
-                .sortedWith(compareByDescending<User> { it.online }.thenBy { it.name.lowercase() })
+                .sortedWith(
+                    compareByDescending<User> { it.online }
+                        .thenBy { it.name.lowercase() }
+                )
 
             trySend(resolved)
         }
@@ -473,11 +493,13 @@ object FamilyRepository {
         val contactsListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 contactIds.clear()
+
                 for (child in snapshot.children) {
                     if (child.getValue(Boolean::class.java) == true) {
                         child.key?.let { contactIds.add(it) }
                     }
                 }
+
                 emitContacts()
             }
 
@@ -487,12 +509,15 @@ object FamilyRepository {
         val usersListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 allUsersMap.clear()
+
                 for (child in snapshot.children) {
                     val user = child.getValue(User::class.java)
+
                     if (user != null && user.uid.isNotBlank()) {
                         allUsersMap[user.uid] = user
                     }
                 }
+
                 emitContacts()
             }
 
@@ -523,7 +548,10 @@ object FamilyRepository {
                 for (child in snapshot.children) {
                     val user = child.getValue(User::class.java)
 
-                    if (user != null && user.uid != currentUid && isUserApproved(user)) {
+                    if (user != null &&
+                        user.uid != currentUid &&
+                        isUserApproved(user)
+                    ) {
                         list.add(user)
                     }
                 }
@@ -574,8 +602,12 @@ object FamilyRepository {
         database.reference
             .child("users")
             .child(uid)
-            .child("approvalStatus")
-            .setValue("approved")
+            .updateChildren(
+                mapOf(
+                    "approvalStatus" to "approved",
+                    "approved" to true
+                )
+            )
             .await()
 
         Result.success(Unit)
@@ -587,8 +619,12 @@ object FamilyRepository {
         database.reference
             .child("users")
             .child(uid)
-            .child("approvalStatus")
-            .setValue("rejected")
+            .updateChildren(
+                mapOf(
+                    "approvalStatus" to "rejected",
+                    "approved" to false
+                )
+            )
             .await()
 
         Result.success(Unit)
@@ -655,7 +691,9 @@ object FamilyRepository {
 
             val hasPending = existingReqs.children.any { snap ->
                 val req = snap.getValue(ContactRequest::class.java)
-                req != null && req.receiverId == targetUid && req.status == "pending"
+                req != null &&
+                    req.receiverId == targetUid &&
+                    req.status == "pending"
             }
 
             FamilySearchResult.Found(
@@ -665,7 +703,9 @@ object FamilyRepository {
             )
 
         } catch (e: Exception) {
-            FamilySearchResult.Error(e.localizedMessage ?: "Search failed")
+            FamilySearchResult.Error(
+                e.localizedMessage ?: "Search failed"
+            )
         }
     }
 
@@ -706,7 +746,9 @@ object FamilyRepository {
 
             val duplicateOutgoing = outgoingSnap.children.any { snap ->
                 val req = snap.getValue(ContactRequest::class.java)
-                req != null && req.receiverId == targetUser.uid && req.status == "pending"
+                req != null &&
+                    req.receiverId == targetUser.uid &&
+                    req.status == "pending"
             }
 
             if (duplicateOutgoing) {
@@ -722,7 +764,9 @@ object FamilyRepository {
 
             val duplicateIncoming = incomingSnap.children.any { snap ->
                 val req = snap.getValue(ContactRequest::class.java)
-                req != null && req.senderId == targetUser.uid && req.status == "pending"
+                req != null &&
+                    req.senderId == targetUser.uid &&
+                    req.status == "pending"
             }
 
             if (duplicateIncoming) {
@@ -774,7 +818,9 @@ object FamilyRepository {
         return when (val result = searchFamilyByEagleId(targetEagleId)) {
             is FamilySearchResult.Found -> when {
                 result.isAlreadyContact ->
-                    Result.failure(Exception("${result.user.name} is already in your contacts"))
+                    Result.failure(
+                        Exception("${result.user.name} is already in your contacts")
+                    )
 
                 result.isPendingRequest ->
                     Result.failure(Exception("Contact request already sent"))
@@ -1227,6 +1273,7 @@ object FamilyRepository {
 
                 for (child in snapshot.children) {
                     val item = child.getValue(CallHistoryItem::class.java)
+
                     if (item != null) {
                         list.add(item)
                     }
