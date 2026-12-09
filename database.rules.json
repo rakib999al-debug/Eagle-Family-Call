@@ -4,6 +4,7 @@
     ".read": false,
     ".write": false,
     "users": {
+      ".read": "auth != null && auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1'",
       "$uid": {
         ".read": "auth != null && ($uid === auth.uid || auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1' || ((root.child('users').child(auth.uid).child('approved').val() === true || root.child('users').child(auth.uid).child('approvalStatus').val() === 'approved') && (root.child('users').child($uid).child('approved').val() === true || root.child('users').child($uid).child('approvalStatus').val() === 'approved')))",
         ".write": "auth != null && (auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1' || ($uid === auth.uid && ((!data.exists() && newData.child('approved').val() === false && newData.child('approvalStatus').val() === 'pending') || (data.exists() && newData.child('approved').val() === data.child('approved').val() && newData.child('approvalStatus').val() === data.child('approvalStatus').val() && newData.child('eagleId').val() === data.child('eagleId').val() && newData.child('uid').val() === data.child('uid').val()))))",
@@ -16,7 +17,7 @@
     },
     "eagle_ids": {
       "$eagleId": {
-        ".read": "auth != null",
+        ".read": "auth != null && (auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1' || root.child('users').child(auth.uid).child('approved').val() === true || root.child('users').child(auth.uid).child('approvalStatus').val() === 'approved')",
         ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || auth.uid === 'MfJFcLAZ5WQ5dVNxb3qSWzqPPCk1')"
       }
     },
