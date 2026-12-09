@@ -25,16 +25,39 @@ object ChatRepository {
             ?: throw Exception("Please sign in first")
     }
 
+    private fun orderedMembers(
+        uid1: String,
+        uid2: String
+    ): Pair<String, String> {
+        require(uid1.isNotBlank() && uid2.isNotBlank() && uid1 != uid2) {
+            "Invalid conversation members"
+        }
+
+        return if (uid1 < uid2) {
+            uid1 to uid2
+        } else {
+            uid2 to uid1
+        }
+    }
+
     private fun chatId(uid1: String, uid2: String): String {
-        return listOf(uid1, uid2).sorted().joinToString("_")
+        val (first, second) = orderedMembers(uid1, uid2)
+        return "${first}_$second"
+    }
+
+    private fun chatRef(uid1: String, uid2: String): DatabaseReference {
+        val (first, second) = orderedMembers(uid1, uid2)
+
+        return database.reference
+            .child("chats")
+            .child(first)
+            .child(second)
     }
 
     private suspend fun verifyChatAccess(peerUid: String) {
         val uid = currentUid()
 
-        require(peerUid.isNotBlank() && peerUid != uid) {
-            "Invalid family member"
-        }
+        orderedMembers(uid, peerUid)
 
         val myProfile = database.reference
             .child("users")
@@ -48,14 +71,15 @@ object ChatRepository {
             .get()
             .await()
 
-        fun approved(snapshot: DataSnapshot): Boolean {
+        fun isApproved(snapshot: DataSnapshot): Boolean {
             return snapshot.child("approved")
                 .getValue(Boolean::class.java) == true ||
                 snapshot.child("approvalStatus")
-                    .getValue(String::class.java) == "approved"
+                    .getValue(String::class.java)
+                    .equals("approved", ignoreCase = true)
         }
 
-        if (!approved(myProfile) || !approved(peerProfile)) {
+        if (!isApproved(myProfile) || !isApproved(peerProfile)) {
             throw SecurityException("Both members must be approved")
         }
 
@@ -78,7 +102,9 @@ object ChatRepository {
             .getValue(Boolean::class.java) == true
 
         if (!myContact || !peerContact) {
-            throw SecurityException("You must be family contacts first")
+            throw SecurityException(
+                "You must be mutual family contacts first"
+            )
         }
     }
 
@@ -118,7 +144,7 @@ object ChatRepository {
 
             if (key.isNullOrBlank()) {
                 throw Exception(
-                    "Family member has not activated encrypted messaging yet"
+                    "Family member has not activated encrypted messaging"
                 )
             }
 
@@ -140,6 +166,10 @@ object ChatRepository {
 
             require(plaintext.isNotBlank()) {
                 "Message cannot be empty"
+            }
+
+            require(plaintext.length <= 10000) {
+                "Message is too long"
             }
 
             val senderKey = database.reference
@@ -172,11 +202,7 @@ object ChatRepository {
                 receiverPublicKeyBase64 = receiverKey
             )
 
-            val id = chatId(uid, peerUid)
-
-            val messageRef = database.reference
-                .child("chats")
-                .child(id)
+            val messageRef = chatRef(uid, peerUid)
                 .child("messages")
                 .push()
 
@@ -185,7 +211,7 @@ object ChatRepository {
 
             val message = ChatMessage(
                 messageId = messageId,
-                chatId = id,
+                chatId = chatId(uid, peerUid),
                 senderId = uid,
                 receiverId = peerUid,
                 version = encrypted.version,
@@ -217,9 +243,7 @@ object ChatRepository {
             return@callbackFlow
         }
 
-        val ref = database.reference
-            .child("chats")
-            .child(chatId(uid, peerUid))
+        val ref = chatRef(uid, peerUid)
             .child("messages")
             .orderByChild("timestamp")
             .limitToLast(100)
@@ -274,9 +298,7 @@ object ChatRepository {
                 type = message.type
             )
 
-            Result.success(
-                ChatCrypto.decrypt(encrypted, uid)
-            )
+            Result.success(ChatCrypto.decrypt(encrypted, uid))
 
         } catch (e: Exception) {
             Result.failure(e)
@@ -287,22 +309,14 @@ object ChatRepository {
         peerUid: String,
         messageId: String
     ): Result<Unit> {
-        return updateMessageStatus(
-            peerUid,
-            messageId,
-            "deliveredAt"
-        )
+        return updateMessageStatus(peerUid, messageId, "deliveredAt")
     }
 
     suspend fun markSeen(
         peerUid: String,
         messageId: String
     ): Result<Unit> {
-        return updateMessageStatus(
-            peerUid,
-            messageId,
-            "seenAt"
-        )
+        return updateMessageStatus(peerUid, messageId, "seenAt")
     }
 
     private suspend fun updateMessageStatus(
@@ -318,9 +332,8 @@ object ChatRepository {
             }
 
             val uid = currentUid()
-            val ref = database.reference
-                .child("chats")
-                .child(chatId(uid, peerUid))
+
+            val ref = chatRef(uid, peerUid)
                 .child("messages")
                 .child(messageId)
 
@@ -330,7 +343,7 @@ object ChatRepository {
 
             if (message.receiverId != uid) {
                 throw SecurityException(
-                    "Only the receiver can update this status"
+                    "Only the receiver can update message status"
                 )
             }
 
@@ -353,7 +366,6 @@ object ChatRepository {
             verifyChatAccess(peerUid)
 
             val uid = currentUid()
-            val id = chatId(uid, peerUid)
 
             val status = ChatTypingStatus(
                 uid = uid,
@@ -361,9 +373,7 @@ object ChatRepository {
                 updatedAt = System.currentTimeMillis()
             )
 
-            database.reference
-                .child("chats")
-                .child(id)
+            chatRef(uid, peerUid)
                 .child("typing")
                 .child(uid)
                 .setValue(status)
@@ -388,9 +398,7 @@ object ChatRepository {
             return@callbackFlow
         }
 
-        val ref = database.reference
-            .child("chats")
-            .child(chatId(uid, peerUid))
+        val ref = chatRef(uid, peerUid)
             .child("typing")
             .child(peerUid)
 
